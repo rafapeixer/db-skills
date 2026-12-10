@@ -148,6 +148,14 @@ Os fluxos conectam no seu banco, então a segurança é garantida pelo banco, n�
 
 ---
 
+## Versões
+
+Atual: **0.4.1** (2026-10-18). Todas as mudanças, com os números que cada release mediu, estão no [CHANGELOG](CHANGELOG.pt-BR.md).
+
+Cada skill tem `metadata.verified`, a data em que os fatos dela foram conferidos pela última vez na documentação oficial. As skills são revisadas quando sai uma versão nova do PostgreSQL ou do MySQL e, no máximo, a cada seis meses; o CI falha quando uma passa disso.
+
+---
+
 ## Contribuindo
 
 Discorda de uma regra? Abra uma issue com o caso em que ela quebra. Quer adicionar uma skill? Comece pelos [templates/](templates/), siga o [CLAUDE.md](CLAUDE.md), uma skill por PR. Veja o [CONTRIBUTING.pt-BR.md](CONTRIBUTING.pt-BR.md).

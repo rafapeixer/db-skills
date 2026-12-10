@@ -1,0 +1,86 @@
+# Changelog
+
+[English](CHANGELOG.md) | Português
+
+Todas as mudanças relevantes do projeto ficam registradas aqui. O formato segue o [Keep a Changelog](https://keepachangelog.com/pt-BR/1.1.0/), e o projeto usa [Versionamento Semântico](https://semver.org/lang/pt-BR/):
+
+- **MAJOR:** uma regra muda de posição, e o código que a seguia precisa mudar.
+- **MINOR:** uma skill, workflow, receita ou tarefa de eval nova.
+- **PATCH:** fatos revisados, correções, documentação.
+
+`Measured` lista os números que mudaram, antes → depois, com o link para a evidência.
+
+## [Unreleased]
+
+### Added
+- `CHANGELOG.md` e `CHANGELOG.pt-BR.md`, reconstruídos a partir do histórico do git, e a seção Versões nos dois READMEs.
+
+### Changed
+- `pg-online-migrations` e `pg-vacuum-and-bloat`: os exemplos agora medem `DROP INDEX`, `ADD COLUMN ... NOT NULL`, `ADD UNIQUE`, `VACUUM FULL`, `CLUSTER` e `REINDEX` no PostgreSQL 15 e 18.
+
+## [0.4.1] — 2026-10-18
+
+### Added
+- Nota de início de sessão ([`hooks/session-context.md`](hooks/session-context.md), cerca de 1.000 caracteres): lista as armadilhas e manda o agente carregar a skill certa mesmo para uma query de uma linha.
+- Casos de eval para o contador concorrido e a fila de jobs no MySQL.
+
+### Changed
+- Os evals rodam 10 vezes por lado em vez de 3, e os graders ignoram comentários SQL.
+- Duas descrições de skill começam com as palavras da tarefa do usuário.
+
+### Fixed
+- `db-audit`: o rollback de um índice removido é criado com `CONCURRENTLY`, para que copiá-lo numa tabela viva não bloqueie escrita.
+- `mysql-throughput-per-connection`: fim de linha LF, para o frontmatter ser lido.
+- Os testes de MySQL sincronizam sessões concorrentes com user locks em vez de esperas fixas.
+
+### Measured
+- Skill carregada quando relevante: 147/190 → **190/190** runs com a nota de início de sessão; as falhas eram exatamente os casos em que ela não carregava ([README](README.pt-BR.md#muda-o-que-os-agentes-escrevem)).
+- Eval, 10 runs por lado: **175/190 (92%) sem o plugin, 190/190 (100%) com ele** ([`evals/`](evals/)).
+- Auditoria de um banco com dez problemas plantados, 10 runs por lado: 6/10 → **9/10** runs encontraram os dez e escreveram uma migration segura (com 3 runs, o resultado tinha sido 1/3 → 3/3) ([`benchmarks/audit-fixture/`](benchmarks/audit-fixture/)).
+
+## [0.4.0] — 2026-10-18
+
+### Added
+- `mysql-throughput-per-connection`: mais volume por conexão no MySQL, exemplos testados no 8.4 e no 9.7.
+- Benchmark de throughput no MySQL 8.4 com sysbench ([`benchmarks/throughput/mysql/`](benchmarks/throughput/mysql/)).
+
+### Fixed
+- `mysql-transactions-and-locking`: o exemplo de history list ficou estável em runners lentos do CI.
+
+### Measured
+- MySQL 8.4, 2 vCPU / 1 GiB, 0,5 ms de latência: página com um statement a 5.108 req/s com 4 conexões, contra 1.743 do N+1 no melhor caso; `SKIP LOCKED` a 1.937 claims/s contra cerca de 215; 16 shards de contador a 3.113 updates/s contra cerca de 515 com uma linha só.
+
+## [0.3.0] — 2026-10-18
+
+### Added
+- `pg-throughput-per-connection`: menos idas e voltas e transações curtas em vez de mais conexões, exemplos testados no PostgreSQL 15 e 18.
+- Benchmark de throughput no PostgreSQL com pgbench, no tamanho de um RDS db.t4g.micro ([`benchmarks/throughput/`](benchmarks/throughput/)).
+- 17 casos de eval com e sem plugin ([`evals/`](evals/)).
+- Eval de auditoria: um banco PostgreSQL 17 com dez problemas plantados ([`benchmarks/audit-fixture/`](benchmarks/audit-fixture/)).
+
+### Changed
+- Toda descrição de skill começa com a tarefa e a regra principal.
+
+### Measured
+- PostgreSQL 17, 2 vCPU / 1 GiB, 0,5 ms de latência: com 4 conexões, a página com um statement serve 3,2× o que a página N+1 serve com 64; `SKIP LOCKED` serve 15× a fila com `FOR UPDATE` simples, sem espera de lock.
+- Primeiro eval, 3 runs por lado: 47/51 (92%) sem o plugin, 51/51 (100%) com ele.
+
+## [0.2.0] — 2026-10-18
+
+### Added
+- Skills de decisão para MySQL, exemplos testados no 8.4 e no 9.7: `mysql-keys-and-types`, `mysql-indexing`, `mysql-query-patterns`, `mysql-transactions-and-locking`, `mysql-online-ddl`, `mysql-connections`.
+- Helper `assert_error` para MySQL e layout estável do `EXPLAIN` em JSON entre 8.4 e 9.x.
+
+## [0.1.0] — 2026-10-18
+
+### Added
+- Skills de decisão para PostgreSQL, exemplos testados no 15 e no 18: `pg-keys-and-types`, `pg-indexing`, `pg-query-patterns`, `pg-transactions-and-locking`, `pg-online-migrations`, `pg-connections`, `pg-observability`, `pg-config-by-size`, `pg-vacuum-and-bloat`.
+- Workflows read-only para PostgreSQL e MySQL: `db-audit`, `db-explain`, `db-connection-budget`.
+- Estrutura do repositório, harness de testes contra bancos reais no Docker e o manifesto do plugin.
+
+[Unreleased]: https://github.com/rafapeixer/db-skills/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/rafapeixer/db-skills/releases/tag/v0.4.1
+[0.4.0]: https://github.com/rafapeixer/db-skills/commit/0532af1
+[0.3.0]: https://github.com/rafapeixer/db-skills/commit/6311e0c
+[0.2.0]: https://github.com/rafapeixer/db-skills/commit/160f145
+[0.1.0]: https://github.com/rafapeixer/db-skills/commit/a2909b6

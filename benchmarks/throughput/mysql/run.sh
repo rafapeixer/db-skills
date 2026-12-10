@@ -6,6 +6,11 @@
 #   bash benchmarks/throughput/mysql/run.sh [rtt, default 0.5ms] [seconds, default 20]
 #
 # Writes results.csv: scenario, variant, connections, tps, latency, lock waits.
+#
+# Optional, to cut run-to-run noise (defaults keep the published setup):
+#   DB_CPUSET=4,6       pin the database to these CPUs instead of a 2-CPU quota
+#   CLIENT_CPUSET=12-23 pin sysbench to CPUs the database does not use
+#   WARMUP=5            run each point unmeasured for this many seconds first
 set -euo pipefail
 # Git Bash on Windows rewrites arguments that look like paths (/scripts/...).
 export MSYS_NO_PATHCONV=1
@@ -15,6 +20,11 @@ secs=${2:-20}
 net=dbskills-tpm
 db=dbskills-tpm-db
 client=dbskills-tpm-client
+db_cpu=(--cpus 2)
+[[ -n ${DB_CPUSET:-} ]] && db_cpu=(--cpuset-cpus "$DB_CPUSET")
+client_cpu=()
+[[ -n ${CLIENT_CPUSET:-} ]] && client_cpu=(--cpuset-cpus "$CLIENT_CPUSET")
+warmup=${WARMUP:-0}
 
 cleanup() {
   docker rm -f "$db" "$client" >/dev/null 2>&1 || true
@@ -29,7 +39,7 @@ docker network create "$net" >/dev/null
 # DBInstanceClassMemory is below the class's 1 GiB; 512M leaves the container
 # room for connections and performance_schema. TLS is off, as in the
 # PostgreSQL run, so both measure the same protocol work.
-docker run -d --name "$db" --network "$net" --cpus 2 --memory 1g \
+docker run -d --name "$db" --network "$net" "${db_cpu[@]}" --memory 1g \
   -e MYSQL_ROOT_PASSWORD=x -e MYSQL_DATABASE=shop -e MYSQL_USER=bench -e MYSQL_PASSWORD=x \
   mysql:8.4 --innodb-buffer-pool-size=512M --max-connections=100 --tls-version= >/dev/null
 sql() { docker exec "$db" mysql -uroot -px -h127.0.0.1 --get-server-public-key "$@" 2>/dev/null; }
@@ -43,9 +53,15 @@ docker exec -i "$db" mysql -uroot -px shop <setup.sql 2>/dev/null >/dev/null
 docker exec "$db" mysql -ubench -px -h127.0.0.1 --get-server-public-key -e 'SELECT 1' >/dev/null 2>&1
 
 # Client: sysbench with iproute2, latency added on its network interface.
-docker run -d --name "$client" --network "$net" --cap-add NET_ADMIN \
+docker run -d --name "$client" --network "$net" ${client_cpu[@]+"${client_cpu[@]}"} --cap-add NET_ADMIN \
   --entrypoint sleep ubuntu:24.04 infinity >/dev/null
-docker exec "$client" bash -c "apt-get update -qq >/dev/null 2>&1 && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq sysbench iproute2 >/dev/null 2>&1 && tc qdisc add dev eth0 root netem delay $rtt"
+# apt mirrors fail now and then; retry before giving up.
+for attempt in 1 2 3; do
+  docker exec "$client" bash -c "apt-get update -qq >/dev/null 2>&1 && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq sysbench iproute2 >/dev/null 2>&1" && break
+  [ "$attempt" = 3 ] && exit 1
+  sleep 10
+done
+docker exec "$client" bash -c "tc qdisc add dev eth0 root netem delay $rtt"
 docker cp scripts "$client":/scripts >/dev/null
 
 echo "scenario,variant,connections,tps,tps_per_connection,latency_ms,avg_sessions_waiting_on_locks" >results.csv
@@ -60,6 +76,11 @@ for scenario in page write queue counter; do
         done
       ) >lockwaits.tmp &
       sampler=$!
+      if ((warmup > 0)); then
+        docker exec "$client" sysbench --db-driver=mysql --db-ps-mode=auto \
+          --mysql-host="$db" --mysql-user=bench --mysql-password=x --mysql-db=shop \
+          --threads="$conns" --time="$warmup" "/scripts/$scenario-$variant.lua" run >/dev/null 2>&1 || true
+      fi
       # Server-side prepared statements (--db-ps-mode=auto is the default);
       # sysbench retries an event after a deadlock or lock wait timeout and
       # counts it under "ignored errors".

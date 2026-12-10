@@ -39,7 +39,13 @@ docker exec -i "$db" psql -q -v ON_ERROR_STOP=1 -U postgres -d shop <setup.sql
 # Client: pgbench with iproute2, latency added on its network interface.
 docker run -d --name "$client" --network "$net" ${client_cpu[@]+"${client_cpu[@]}"} --cap-add NET_ADMIN -e PGPASSWORD=x \
   --entrypoint sleep postgres:17 infinity >/dev/null
-docker exec "$client" bash -c "apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq iproute2 >/dev/null 2>&1 && tc qdisc add dev eth0 root netem delay $rtt"
+# apt mirrors fail now and then; retry before giving up.
+for attempt in 1 2 3; do
+  docker exec "$client" bash -c "apt-get update -qq >/dev/null 2>&1 && apt-get install -y -qq iproute2 >/dev/null 2>&1" && break
+  [ "$attempt" = 3 ] && exit 1
+  sleep 10
+done
+docker exec "$client" bash -c "tc qdisc add dev eth0 root netem delay $rtt"
 docker cp scripts "$client":/scripts >/dev/null
 
 echo "scenario,variant,connections,tps,tps_per_connection,latency_ms,avg_sessions_waiting_on_locks" >results.csv

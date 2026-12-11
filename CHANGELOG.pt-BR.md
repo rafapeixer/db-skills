@@ -12,6 +12,15 @@ Todas as mudanças relevantes do projeto ficam registradas aqui. O formato segue
 
 ## [Unreleased]
 
+### Added
+- [`benchmarks/generated-code/`](benchmarks/generated-code/README.md): dá nota ao código que o agente escreve executando-o num banco descartável e sem rede, em vez de lê-lo. Primeira tarefa: `mysql-transfer`, com a carga que o prompt descreve (3.200 transferências concorrentes) e um deadlock forçado que só o retry da transação inteira sobrevive. Três procedures de referência mostram o que cada verificação pega.
+
+### Fixed
+- README: a falha do eval `mysql-transfer` dizia que uma transferência concorrente "perde dinheiro". Executando o código, a soma dos saldos fica certa; o que se perde é a transferência que o InnoDB escolhe como vítima do deadlock.
+
+### Measured
+- `mysql-transfer`, procedures de referência: debitar e depois creditar perde 605–636 de 3.200 transferências por deadlock (quatro rodadas); travar as duas linhas em ordem de id não perde nenhuma, mas perde 20 de 20 num deadlock forçado com outro trecho de código; com retry limitado no 1213, perde 0 de 20. [`benchmarks/generated-code/README.md`](benchmarks/generated-code/README.md#mysql-transfer).
+
 ## [0.4.2] — 2026-12-11
 
 ### Added

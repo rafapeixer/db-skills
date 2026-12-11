@@ -12,6 +12,15 @@ All notable changes to this project are recorded here. The format is based on [K
 
 ## [Unreleased]
 
+### Added
+- [`benchmarks/generated-code/`](benchmarks/generated-code/README.md): grades the code an agent writes by running it on a throwaway, network-less database instead of reading it. First task: `mysql-transfer`, with the workload the prompt states (3,200 concurrent transfers) and a forced deadlock that only a retry of the whole transaction survives. Three reference procedures show what each check catches.
+
+### Fixed
+- README: the `mysql-transfer` eval failure said a concurrent transfer "loses money". Running the code shows the sum of balances stays right; the transfer that InnoDB picks as the deadlock victim is lost.
+
+### Measured
+- `mysql-transfer`, reference procedures: debit-then-credit loses 605–636 of 3,200 transfers to deadlocks (four runs); locking both rows in id order loses none, but loses 20 of 20 transfers in a forced deadlock with another code path; adding a bounded retry on 1213 loses 0 of 20. [`benchmarks/generated-code/README.md`](benchmarks/generated-code/README.md#mysql-transfer).
+
 ## [0.4.2] — 2026-12-11
 
 ### Added

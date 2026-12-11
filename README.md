@@ -109,7 +109,7 @@ Where the agent failed without the plugin:
 
 | Task | Without | With | The failure |
 |---|---|---|---|
-| Money transfer procedure on MySQL | 2 / 10 | **10 / 10** | No retry of the whole transaction on deadlock 1213, so a concurrent transfer loses money |
+| Money transfer procedure on MySQL | 2 / 10 | **10 / 10** | No retry of the whole transaction on deadlock 1213, so a transfer that becomes a deadlock victim is lost ([run it](benchmarks/generated-code/README.md#mysql-transfer)) |
 | Singleton job behind PgBouncer | 6 / 10 | **10 / 10** | Session-level `pg_advisory_lock` behind transaction pooling, so the "single" job runs twice |
 | Infinite scroll on MySQL | 8 / 10 | **10 / 10** | `OFFSET`, or the row constructor `(created_at, id) < (?, ?)` that MySQL does not range-scan |
 | Flash-sale stock counter | 9 / 10 | **10 / 10** | One hot row that serializes every purchase |

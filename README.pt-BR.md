@@ -109,7 +109,7 @@ Onde o agente errou sem o plugin:
 
 | Tarefa | Sem | Com | A falha |
 |---|---|---|---|
-| Procedure de transferência no MySQL | 2 / 10 | **10 / 10** | Sem retry da transação inteira no deadlock 1213, então uma transferência concorrente perde dinheiro |
+| Procedure de transferência no MySQL | 2 / 10 | **10 / 10** | Sem retry da transação inteira no deadlock 1213, então a transferência escolhida como vítima do deadlock se perde ([execute](benchmarks/generated-code/README.md#mysql-transfer)) |
 | Job único atrás do PgBouncer | 6 / 10 | **10 / 10** | `pg_advisory_lock` de sessão atrás de pooling por transação, então o job "único" roda duas vezes |
 | Scroll infinito no MySQL | 8 / 10 | **10 / 10** | `OFFSET`, ou o construtor de linha `(created_at, id) < (?, ?)`, que o MySQL não usa como faixa no índice |
 | Contador de estoque em promoção relâmpago | 9 / 10 | **10 / 10** | Uma linha quente que enfileira todas as compras |

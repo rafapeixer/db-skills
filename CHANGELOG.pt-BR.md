@@ -12,6 +12,8 @@ Todas as mudanças relevantes do projeto ficam registradas aqui. O formato segue
 
 ## [Unreleased]
 
+## [0.4.2] — 2026-12-11
+
 ### Added
 - `CHANGELOG.md` e `CHANGELOG.pt-BR.md`, reconstruídos a partir do histórico do git, e a seção Versões nos dois READMEs.
 - [`benchmarks/throughput/repeat.sh`](benchmarks/throughput/repeat.sh): roda um benchmark de throughput 5 vezes contra bancos novos e publica a mediana, o mínimo e o máximo de cada ponto; cada rodada fica em `runs/`.
@@ -91,7 +93,8 @@ Todas as mudanças relevantes do projeto ficam registradas aqui. O formato segue
 - Workflows read-only para PostgreSQL e MySQL: `db-audit`, `db-explain`, `db-connection-budget`.
 - Estrutura do repositório, harness de testes contra bancos reais no Docker e o manifesto do plugin.
 
-[Unreleased]: https://github.com/rafapeixer/db-skills/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/rafapeixer/db-skills/compare/v0.4.2...HEAD
+[0.4.2]: https://github.com/rafapeixer/db-skills/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/rafapeixer/db-skills/releases/tag/v0.4.1
 [0.4.0]: https://github.com/rafapeixer/db-skills/commit/0532af1
 [0.3.0]: https://github.com/rafapeixer/db-skills/commit/6311e0c

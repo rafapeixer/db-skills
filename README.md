@@ -150,7 +150,7 @@ The workflows connect to your database, so their safety is enforced by the datab
 
 ## Versions
 
-Current: **0.4.1** (2026-10-18). Every change, with the numbers each release measured, is in the [CHANGELOG](CHANGELOG.md).
+Current: **0.4.2** (2026-12-11). Every change, with the numbers each release measured, is in the [CHANGELOG](CHANGELOG.md).
 
 Each skill carries `metadata.verified`, the date its facts were last checked against the official documentation. Skills are re-checked when PostgreSQL or MySQL ships a new release and at least every six months; CI fails when one is older.
 

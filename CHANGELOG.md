@@ -12,6 +12,8 @@ All notable changes to this project are recorded here. The format is based on [K
 
 ## [Unreleased]
 
+## [0.5.0] — 2026-12-11
+
 ### Added
 - Workflow [`db-migration-replay`](skills/db-migration-replay/SKILL.md) and the tool behind it, [`tools/migration-replay/`](tools/migration-replay/replay.sh): runs a PostgreSQL migration against a throwaway local copy of your schema with one million synthetic rows per table and live read/write traffic, measures how long requests wait and which lock it takes, checks whether its cost grows with the table, projects it to your production size, tests it behind a long-running transaction, and emulates your migration runner (plain, one transaction, goose). Your database is never touched. A self-test (`tools/migration-replay/test/run.sh`) checks eight known migrations get the right verdict.
 - The session-start note suggests `/db-skills:db-migration-replay` before a PostgreSQL migration ships.
@@ -112,7 +114,8 @@ All notable changes to this project are recorded here. The format is based on [K
 - Read-only workflows for PostgreSQL and MySQL: `db-audit`, `db-explain`, `db-connection-budget`.
 - Repository structure, test harness against real databases in Docker, and the plugin manifest.
 
-[Unreleased]: https://github.com/rafapeixer/db-skills/compare/v0.4.2...HEAD
+[Unreleased]: https://github.com/rafapeixer/db-skills/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/rafapeixer/db-skills/compare/v0.4.2...v0.5.0
 [0.4.2]: https://github.com/rafapeixer/db-skills/compare/v0.4.1...v0.4.2
 [0.4.1]: https://github.com/rafapeixer/db-skills/releases/tag/v0.4.1
 [0.4.0]: https://github.com/rafapeixer/db-skills/commit/0532af1

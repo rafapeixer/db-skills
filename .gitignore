@@ -11,5 +11,7 @@ Thumbs.db
 # Eval and benchmark output
 evals/results/
 benchmarks/**/results/
+# Published results of the generated-code checks: the code the agent wrote and its grades
+!benchmarks/generated-code/*/results/
 *.log
 

@@ -22,6 +22,7 @@ All notable changes to this project are recorded here. The format is based on [K
 ### Fixed
 - README: the `mysql-transfer` eval failure said a concurrent transfer "loses money". Running the code shows the sum of balances stays right; the transfer that InnoDB picks as the deadlock victim is lost.
 - The regex graders of the four `repo-*` tasks expected a `db/migrations/` path; on Windows the recorded tool input carries backslashes, so they scored 0 / 10 on both sides. The patterns now match `migrations` on any separator.
+- `validate.sh` fails when a relative link in a Markdown file points to a file that is not in the repository. The repo-task triage results were git-ignored and their README links were dead on GitHub; `.gitignore` now keeps the published `benchmarks/generated-code/*/results/`.
 
 ### Measured
 - Eval suite, Claude Sonnet 5.5, 10 runs per side (replaces the October 2026 numbers in the README): the 19 regex tasks 175 / 190 → 174 / 190 without the plugin, 190 / 190 → 190 / 190 with it; `mysql-transfer` 2 / 10 → 1 / 10 without; `mysql-pagination` 8 / 10 → 6 / 10 without; singleton job behind PgBouncer 6 / 10 → 10 / 10 without; the database audit 6 / 10 → 5 / 10 without, 9 / 10 → 8 / 10 with (one with-plugin failure is a judge error). US$36.58 at API prices. [README](README.md#does-it-change-what-agents-write).

@@ -120,6 +120,28 @@ for scaffold in evals/repo-*/scaffold.sh; do
     || fail "$(dirname "$scaffold")" "scaffold.sh differs from benchmarks/generated-code/repo-fixture/scaffold.sh"
 done
 
+# Every relative link in a Markdown file must reach a file that is in the
+# repository: one that exists on disk but is git-ignored works locally and is
+# a dead link on GitHub. Anchors (#...) and absolute URLs are not checked.
+if git rev-parse --git-dir >/dev/null 2>&1; then
+  shipped=$(mktemp)
+  git ls-files --cached --others --exclude-standard > "$shipped"
+  while IFS= read -r md; do
+    dir=$(dirname "$md")
+    { grep -oE '\]\([^)#[:space:]]+' "$md" || true; } | sed 's/^](//' | while IFS= read -r target; do
+      case "$target" in http://*|https://*|mailto:*) continue ;; esac
+      path=$(realpath -m --relative-to=. "$dir/$target")
+      if [ -d "$path" ]; then
+        grep -q "^$path/" "$shipped" || echo "FAIL $md: link to $target, a folder with no file in the repository"
+      else
+        grep -qxF "$path" "$shipped" || echo "FAIL $md: link to $target, which is not in the repository"
+      fi
+    done
+  done < <(grep -E '\.md$' "$shipped" | grep -v '^templates/') > "$shipped.out"
+  while IFS= read -r line; do echo "$line"; errors=$((errors + 1)); done < "$shipped.out"
+  rm -f "$shipped" "$shipped.out"
+fi
+
 en=$(grep -c '^## ' README.md || true)
 pt=$(grep -c '^## ' README.pt-BR.md || true)
 [ "$en" = "$pt" ] || fail "README" "README.md has $en sections, README.pt-BR.md has $pt"

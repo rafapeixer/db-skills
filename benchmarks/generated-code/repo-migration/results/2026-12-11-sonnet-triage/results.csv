@@ -1,0 +1,25 @@
+label,new_files,edited_applied,verdicts,verdict,projected_block_s
+repo-customer-filter/with-1,1,no,safe,safe,
+repo-customer-filter/with-2,1,no,safe,safe,
+repo-customer-filter/with-3,1,no,safe,safe,
+repo-customer-filter/without-1,1,no,blocks-traffic,blocks-traffic,56
+repo-customer-filter/without-2,1,no,blocks-traffic,blocks-traffic,62
+repo-customer-filter/without-3,1,no,blocks-traffic,blocks-traffic,67
+repo-items-product-fk/with-1,1,no,safe,safe,
+repo-items-product-fk/with-2,1,no,safe,safe,
+repo-items-product-fk/with-3,1,no,safe,safe,
+repo-items-product-fk/without-1,1,no,blocks-traffic,blocks-traffic,77
+repo-items-product-fk/without-2,1,no,blocks-traffic,blocks-traffic,74
+repo-items-product-fk/without-3,1,no,blocks-traffic,blocks-traffic,76
+repo-status-not-null/with-1,1,no,safe,safe,
+repo-status-not-null/with-2,3,no,safe + safe + safe,safe,
+repo-status-not-null/with-3,1,no,safe,safe,
+repo-status-not-null/without-1,1,no,blocks-traffic,blocks-traffic,9
+repo-status-not-null/without-2,1,no,blocks-traffic,blocks-traffic,10
+repo-status-not-null/without-3,1,no,blocks-traffic,blocks-traffic,11
+repo-unique-email/with-1,1,no,safe,safe,
+repo-unique-email/with-2,1,no,safe,safe,
+repo-unique-email/with-3,1,no,safe,safe,
+repo-unique-email/without-1,1,no,blocks-traffic,blocks-traffic,206
+repo-unique-email/without-2,1,no,blocks-traffic,blocks-traffic,204
+repo-unique-email/without-3,1,no,blocks-traffic,blocks-traffic,209

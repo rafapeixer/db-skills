@@ -22,6 +22,7 @@ Todas as mudanças relevantes do projeto ficam registradas aqui. O formato segue
 ### Fixed
 - README: a falha do eval `mysql-transfer` dizia que uma transferência concorrente "perde dinheiro". Executando o código, a soma dos saldos fica certa; o que se perde é a transferência que o InnoDB escolhe como vítima do deadlock.
 - Os graders por regex das quatro tarefas `repo-*` esperavam o caminho `db/migrations/`; no Windows a entrada gravada da ferramenta traz barras invertidas, então deram 0 / 10 nos dois lados. Os padrões agora casam `migrations` com qualquer separador.
+- O `validate.sh` falha quando um link relativo num arquivo Markdown aponta para um arquivo que não está no repositório. Os resultados da triagem das tarefas de repositório estavam no `.gitignore` e os links do README estavam quebrados no GitHub; o `.gitignore` agora mantém os `benchmarks/generated-code/*/results/` publicados.
 
 ### Measured
 - Suíte de eval, Claude Sonnet 5.5, 10 execuções por lado (substitui os números de outubro de 2026 no README): as 19 tarefas por regex 175 / 190 → 174 / 190 sem o plugin, 190 / 190 → 190 / 190 com ele; `mysql-transfer` 2 / 10 → 1 / 10 sem; `mysql-pagination` 8 / 10 → 6 / 10 sem; job único atrás do PgBouncer 6 / 10 → 10 / 10 sem; a auditoria de banco 6 / 10 → 5 / 10 sem, 9 / 10 → 8 / 10 com (uma falha com plugin é erro do juiz). US$ 36,58 a preço de API. [README](README.pt-BR.md#muda-o-que-os-agentes-escrevem).

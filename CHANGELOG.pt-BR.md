@@ -14,9 +14,22 @@ Todas as mudanças relevantes do projeto ficam registradas aqui. O formato segue
 
 ### Added
 - `CHANGELOG.md` e `CHANGELOG.pt-BR.md`, reconstruídos a partir do histórico do git, e a seção Versões nos dois READMEs.
+- [`benchmarks/throughput/repeat.sh`](benchmarks/throughput/repeat.sh): roda um benchmark de throughput 5 vezes contra bancos novos e publica a mediana, o mínimo e o máximo de cada ponto; cada rodada fica em `runs/`.
 
 ### Changed
 - `pg-online-migrations` e `pg-vacuum-and-bloat`: os exemplos agora medem `DROP INDEX`, `ADD COLUMN ... NOT NULL`, `ADD UNIQUE`, `VACUUM FULL`, `CLUSTER` e `REINDEX` no PostgreSQL 15 e 18.
+- Benchmarks de throughput do PostgreSQL e do MySQL: o banco roda em dois núcleos de CPU dedicados em vez de uma cota de 2 CPUs, o cliente em outros núcleos, cada ponto tem 5 s de aquecimento, e os números publicados são medianas de 5 rodadas. `QUOTA=1` mantém a montagem antiga para comparação.
+
+### Fixed
+- O README, o README do benchmark do PostgreSQL e a `pg-throughput-per-connection` diziam que 64 conexões renderam menos que 16 em todos os casos. Com núcleos dedicados, isso vale só para a linha única concorrida; a página e a fila estabilizam depois de 16 conexões, e as escritas limitadas por commit continuam ganhando até 64. A queda vinha da cota de CPU. A regra 5 agora manda dimensionar o pool por um joelho medido, que depende do trabalho.
+- O README do benchmark do MySQL e a `mysql-throughput-per-connection` diziam que a página e a fila com `SKIP LOCKED` renderam mais com 16 conexões que com 64, com a fila caindo para 284 jobs/s, e atribuíam isso ao acúmulo de purge. Uma rodada com a cota reproduziu a queda (295); com núcleos dedicados a fila atende 2.884. A causa era a cota de CPU. A regra 5 mudou do mesmo jeito que no PostgreSQL.
+
+### Measured
+- Dispersão entre rodadas do benchmark do PostgreSQL (máximo − mínimo sobre a mediana, 5 rodadas): até 26% → até 7,4% (até 4,6% com 4 e 16 conexões). Evidência: [`runs-quota/`](benchmarks/throughput/runs-quota/) → [`runs/`](benchmarks/throughput/runs/).
+- PostgreSQL, 64 conexões, cota → núcleos dedicados (medianas): página 11.453 → 18.225 tps; pedido 8.087 → 14.589; fila com `SKIP LOCKED` 1.178 → 4.001; contador com shards 6.184 → 9.119. Com 4 conexões as montagens concordam dentro de 9%. [`results.csv`](benchmarks/throughput/results.csv).
+- MySQL, 64 conexões, rodada única de outubro com cota → mediana de 5 rodadas em núcleos dedicados: página 5.741 → 11.211 tps; pedido 3.256 → 5.964; fila com `SKIP LOCKED` 284 → 2.884; contador com shards 3.113 → 2.824. Maior dispersão entre rodadas 13,6% (uma rodada lenta), todos os outros pontos ≤5,9%. [`mysql/results.csv`](benchmarks/throughput/mysql/results.csv).
+- Throttling da cota de CPU, lido do `cpu.stat` do cgroup do container: pausado em 0% dos períodos de 100 ms com 4 conexões e em 75–84% (PostgreSQL) e 80–90% (MySQL) nos pontos de 64 conexões que usam CPU. [`runs-quota/throttling.csv`](benchmarks/throughput/runs-quota/throttling.csv), [`mysql/runs-quota/throttling.csv`](benchmarks/throughput/mysql/runs-quota/throttling.csv).
+- Ganhos de manchete com as skills (PostgreSQL), melhor caso contra melhor caso: página 6,9× → 6,3×, pedido 2,6× → 2,7×, fila 15× → 12×, contador 4× → 5,4×.
 
 ## [0.4.1] — 2026-10-18
 

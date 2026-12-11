@@ -80,18 +80,18 @@ Or copy `skills/` into wherever your agent loads skills from.
 
 ## More volume, fewer connections, no lock waits
 
-The same four API requests written the usual way and the way these skills teach, measured with `pgbench` against PostgreSQL 17 limited to 2 vCPU and 1 GiB (an RDS db.t4g.micro) with 0.5 ms of network latency ([`benchmarks/throughput/`](benchmarks/throughput/)):
+The same four API requests written the usual way and the way these skills teach, measured with `pgbench` against PostgreSQL 17 on two dedicated CPU cores and 1 GiB (like an RDS db.t4g.micro) with 0.5 ms of network latency, median of 5 runs ([`benchmarks/throughput/`](benchmarks/throughput/)):
 
 | Request | Usual way, best case | With the skills, 4 connections | With the skills, best case | Latency |
 |---|---|---|---|---|
-| Page of orders with items | 2,179 req/s (16 connections) | **5,893 req/s** | **15,047 req/s (6.9×)** | 6.9 ms → **0.68 ms** |
-| Create an order with items | 3,279 req/s (16) | 2,405 req/s | **8,464 req/s (2.6×)** | 4.3 ms → **1.7 ms** |
-| Claim a queued job | ~335 req/s at any pool size, 40 of 64 sessions waiting on locks | **1,656 req/s** | **4,994 req/s (15×)**, no lock waits | 47 ms → **3.2 ms** |
-| Decrement a hot counter | 1,671 req/s, worse with more connections | **2,372 req/s** | **6,681 req/s (4×)** | 11 ms → **2.4 ms** |
+| Page of orders with items | 2,987 req/s (64 connections) | **6,002 req/s** | **18,731 req/s (6.3×)** | 6.8 ms → **0.67 ms** |
+| Create an order with items | 5,394 req/s (64) | 2,620 req/s | **14,589 req/s (2.7×)** | 4.3 ms → **1.5 ms** |
+| Claim a queued job | ~340 req/s at any pool size, 44 of 64 sessions waiting on locks | **1,661 req/s** | **4,001 req/s (12×)**, no lock waits | 47 ms → **4.1 ms** |
+| Decrement a hot counter | 1,682 req/s, worse with more connections | **2,517 req/s** | **9,119 req/s (5.4×)** | 11 ms → **2.4 ms** |
 
-With 4 connections the one-statement page serves 3.2 times what the N+1 page serves with 64. On this instance, 64 connections gave less throughput than 16 in every case: a small pool with short holds beats a big one. The rules are in [pg-throughput-per-connection](skills/pg-throughput-per-connection/SKILL.md).
+With 4 connections the one-statement page serves 2.0 times what the N+1 page serves with 64. Where more connections stop helping depends on the work: the page and the queue stopped gaining at 16 connections while their latency kept rising, and commit-bound writes kept gaining up to 64. Find the knee by measuring. (Until December 2026 this section said 64 connections did worse than 16 in every case; that came from how the benchmark capped the database's CPU, and is corrected in the [benchmark README](benchmarks/throughput/README.md#correction-december-2026).) The rules are in [pg-throughput-per-connection](skills/pg-throughput-per-connection/SKILL.md).
 
-**MySQL 8.4**, same size and latency, measured with sysbench ([`benchmarks/throughput/mysql/`](benchmarks/throughput/mysql/)): the one-statement page serves 5,108 req/s with 4 connections against 1,743 for N+1 at its best (latency 7.3 ms → 0.78 ms); `SKIP LOCKED` serves 1,937 claims/s against about 215 with no lock waits; 16 counter shards reach 3,113 updates/s while one row stays at about 515. Two MySQL-specific findings: under the default REPEATABLE READ both queue variants deadlock hundreds of times per second, so the queue needs READ COMMITTED; and each commit waits for the redo and binary logs, so cutting round trips helps writes far less than cutting commits.
+**MySQL 8.4**, same size and latency, measured with sysbench, median of 5 runs ([`benchmarks/throughput/mysql/`](benchmarks/throughput/mysql/)): the one-statement page serves 5,498 req/s with 4 connections against 2,725 for N+1 at its best (latency 6.9 ms → 0.73 ms); `SKIP LOCKED` serves 2,884 claims/s against at most 233 with no lock waits; 16 counter shards reach 2,824 updates/s while one row stays at about 535. Two MySQL-specific findings: under the default REPEATABLE READ both queue variants deadlock hundreds of times per second, so the queue needs READ COMMITTED; and each commit waits for the redo and binary logs, so cutting round trips helps writes far less than cutting commits.
 
 ---
 

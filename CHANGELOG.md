@@ -14,9 +14,22 @@ All notable changes to this project are recorded here. The format is based on [K
 
 ### Added
 - `CHANGELOG.md` and `CHANGELOG.pt-BR.md`, back-filled from the git history, and a Versions section in both READMEs.
+- [`benchmarks/throughput/repeat.sh`](benchmarks/throughput/repeat.sh): runs a throughput benchmark 5 times against fresh databases and publishes the median, minimum and maximum of every point; each run is kept in `runs/`.
 
 ### Changed
 - `pg-online-migrations` and `pg-vacuum-and-bloat`: the examples now measure `DROP INDEX`, `ADD COLUMN ... NOT NULL`, `ADD UNIQUE`, `VACUUM FULL`, `CLUSTER` and `REINDEX` on PostgreSQL 15 and 18.
+- PostgreSQL and MySQL throughput benchmarks: the database runs on two dedicated CPU cores instead of a 2-CPU quota, the client on other cores, each point gets 5 s of warmup, and published numbers are medians of 5 runs. `QUOTA=1` keeps the old setup for comparison.
+
+### Fixed
+- The README, the PostgreSQL benchmark README and `pg-throughput-per-connection` said 64 connections gave less throughput than 16 in every case. With dedicated cores that holds only for the hot single row; the page and the queue flatten after 16 connections and commit-bound writes keep gaining up to 64. The drop came from the CPU quota. Rule 5 now says to size the pool from a measured knee, which depends on the work.
+- The MySQL benchmark README and `mysql-throughput-per-connection` said the page and the `SKIP LOCKED` queue did better with 16 connections than with 64, the queue falling to 284 claims/s, and blamed a purge backlog. A quota run reproduced the drop (295); with dedicated cores the queue serves 2,884. The cause was the CPU quota. Rule 5 changed the same way as for PostgreSQL.
+
+### Measured
+- Run-to-run spread of the PostgreSQL benchmark (max − min over the median, 5 runs): up to 26% → up to 7.4% (up to 4.6% with 4 and 16 connections). Evidence: [`runs-quota/`](benchmarks/throughput/runs-quota/) → [`runs/`](benchmarks/throughput/runs/).
+- PostgreSQL, 64 connections, quota → dedicated cores (medians): page 11,453 → 18,225 tps; order 8,087 → 14,589; `SKIP LOCKED` queue 1,178 → 4,001; sharded counter 6,184 → 9,119. With 4 connections the setups agree within 9%. [`results.csv`](benchmarks/throughput/results.csv).
+- MySQL, 64 connections, single October quota run → median of 5 runs on dedicated cores: page 5,741 → 11,211 tps; order 3,256 → 5,964; `SKIP LOCKED` queue 284 → 2,884; sharded counter 3,113 → 2,824. Largest run-to-run spread 13.6% (one slow run), all other points ≤5.9%. [`mysql/results.csv`](benchmarks/throughput/mysql/results.csv).
+- CPU quota throttling, read from the container's cgroup `cpu.stat`: paused in 0% of 100 ms periods at 4 connections and in 75–84% (PostgreSQL) and 80–90% (MySQL) at the 64-connection points that use CPU. [`runs-quota/throttling.csv`](benchmarks/throughput/runs-quota/throttling.csv), [`mysql/runs-quota/throttling.csv`](benchmarks/throughput/mysql/runs-quota/throttling.csv).
+- Headline gains with the skills (PostgreSQL), best case against best case: page 6.9× → 6.3×, order 2.6× → 2.7×, queue 15× → 12×, counter 4× → 5.4×.
 
 ## [0.4.1] — 2026-10-18
 

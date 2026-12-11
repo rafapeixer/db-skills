@@ -7,10 +7,19 @@
 #
 # Writes results.csv: scenario, variant, connections, tps, latency, lock waits.
 #
-# Optional, to cut run-to-run noise (defaults keep the published setup):
-#   DB_CPUSET=4,6       pin the database to these CPUs instead of a 2-CPU quota
-#   CLIENT_CPUSET=12-23 pin pgbench to CPUs the database does not use
-#   WARMUP=5            run each point unmeasured for this many seconds first
+# The database gets two whole CPU cores of its own, not a 2-CPU quota. Under a
+# quota (--cpus 2) its backends may run on any of the host's CPUs until they
+# use up 200 ms of CPU time in a 100 ms period, then all of them wait for the
+# next period; with 64 busy connections that stall, not the database, set the
+# throughput. A VM with 2 vCPUs has two CPUs and no such stall. Defaults
+# match the reference host (24 CPUs, SMT siblings adjacent); override them on
+# other hosts, keeping the database on cores whose siblings stay idle:
+#   DB_CPUSET=4,6       CPUs for the database
+#   CLIENT_CPUSET=12-23 CPUs for pgbench, none shared with the database
+#   WARMUP=5            seconds each point runs unmeasured first
+#   QUOTA=1             the old setup (--cpus 2, client unpinned), for comparison
+#
+# For published numbers use repeat.sh, which runs this 5 times and takes medians.
 set -euo pipefail
 # Git Bash on Windows rewrites arguments that look like paths (/scripts/...).
 export MSYS_NO_PATHCONV=1
@@ -20,11 +29,19 @@ secs=${2:-20}
 net=dbskills-tp
 db=dbskills-tp-db
 client=dbskills-tp-client
-db_cpu=(--cpus 2)
-[[ -n ${DB_CPUSET:-} ]] && db_cpu=(--cpuset-cpus "$DB_CPUSET")
-client_cpu=()
-[[ -n ${CLIENT_CPUSET:-} ]] && client_cpu=(--cpuset-cpus "$CLIENT_CPUSET")
-warmup=${WARMUP:-0}
+if [[ ${QUOTA:-0} == 1 ]]; then
+  db_cpu=(--cpus 2)
+  client_cpu=()
+else
+  ncpu=$(docker info --format '{{.NCPU}}')
+  if [[ -z ${DB_CPUSET:-} && $ncpu -lt 24 ]]; then
+    echo "Docker sees $ncpu CPUs; set DB_CPUSET and CLIENT_CPUSET for this host (see the header), or QUOTA=1." >&2
+    exit 2
+  fi
+  db_cpu=(--cpuset-cpus "${DB_CPUSET:-4,6}")
+  client_cpu=(--cpuset-cpus "${CLIENT_CPUSET:-12-23}")
+fi
+warmup=${WARMUP:-5}
 
 docker rm -f "$db" "$client" >/dev/null 2>&1 || true
 docker network rm "$net" >/dev/null 2>&1 || true

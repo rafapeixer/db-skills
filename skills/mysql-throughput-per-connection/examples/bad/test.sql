@@ -292,7 +292,7 @@ DELIMITER ;
 CALL wait_for_lock('stock');
 -- MISTAKE: one row for every request. The row lock lasts until the sale
 -- commits, so concurrent sales run one at a time; in the benchmark this row
--- stayed at about 515 updates/s from 4 to 64 connections.
+-- stayed at about 535 updates/s from 4 to 64 connections.
 CALL assert_errno("UPDATE stock SET qty = qty - 1 WHERE sku = 'SKU-1'", 1205, 'a second sale waits for the first to commit');
 DO RELEASE_LOCK(@hold);
 CALL wait_for_step('hot row sold');

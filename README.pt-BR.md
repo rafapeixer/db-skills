@@ -80,18 +80,18 @@ Ou copie `skills/` para o local de onde o seu agente carrega skills.
 
 ## Mais volume, menos conexões, sem esperar lock
 
-As mesmas quatro requisições de API escritas do jeito comum e do jeito que estas skills ensinam, medidas com `pgbench` contra um PostgreSQL 17 limitado a 2 vCPU e 1 GiB (um RDS db.t4g.micro) com 0,5 ms de latência de rede ([`benchmarks/throughput/`](benchmarks/throughput/)):
+As mesmas quatro requisições de API escritas do jeito comum e do jeito que estas skills ensinam, medidas com `pgbench` contra um PostgreSQL 17 com dois núcleos de CPU dedicados e 1 GiB (como um RDS db.t4g.micro) com 0,5 ms de latência de rede, mediana de 5 rodadas ([`benchmarks/throughput/`](benchmarks/throughput/)):
 
 | Requisição | Jeito comum, melhor caso | Com as skills, 4 conexões | Com as skills, melhor caso | Latência |
 |---|---|---|---|---|
-| Página de pedidos com itens | 2.179 req/s (16 conexões) | **5.893 req/s** | **15.047 req/s (6,9×)** | 6,9 ms → **0,68 ms** |
-| Criar um pedido com itens | 3.279 req/s (16) | 2.405 req/s | **8.464 req/s (2,6×)** | 4,3 ms → **1,7 ms** |
-| Pegar um job da fila | ~335 req/s com qualquer pool, 40 de 64 sessões esperando lock | **1.656 req/s** | **4.994 req/s (15×)**, sem espera por lock | 47 ms → **3,2 ms** |
-| Decrementar um contador quente | 1.671 req/s, pior com mais conexões | **2.372 req/s** | **6.681 req/s (4×)** | 11 ms → **2,4 ms** |
+| Página de pedidos com itens | 2.987 req/s (64 conexões) | **6.002 req/s** | **18.731 req/s (6,3×)** | 6,8 ms → **0,67 ms** |
+| Criar um pedido com itens | 5.394 req/s (64) | 2.620 req/s | **14.589 req/s (2,7×)** | 4,3 ms → **1,5 ms** |
+| Pegar um job da fila | ~340 req/s com qualquer pool, 44 de 64 sessões esperando lock | **1.661 req/s** | **4.001 req/s (12×)**, sem espera por lock | 47 ms → **4,1 ms** |
+| Decrementar um contador quente | 1.682 req/s, pior com mais conexões | **2.517 req/s** | **9.119 req/s (5,4×)** | 11 ms → **2,4 ms** |
 
-Com 4 conexões, a página em um comando atende 3,2 vezes o que a página com N+1 atende com 64. Nesta instância, 64 conexões renderam menos que 16 em todos os casos: um pool pequeno com conexões seguradas por pouco tempo vence um pool grande. As regras estão em [pg-throughput-per-connection](skills/pg-throughput-per-connection/SKILL.md).
+Com 4 conexões, a página em um comando atende 2,0 vezes o que a página com N+1 atende com 64. O ponto em que mais conexões param de ajudar depende do trabalho: a página e a fila pararam de ganhar em 16 conexões enquanto a latência continuava subindo, e as escritas limitadas por commit continuaram ganhando até 64. Encontre o joelho medindo. (Até dezembro de 2026 esta seção dizia que 64 conexões renderam menos que 16 em todos os casos; isso vinha do jeito como o benchmark limitava a CPU do banco, e está corrigido no [README do benchmark](benchmarks/throughput/README.md#correction-december-2026).) As regras estão em [pg-throughput-per-connection](skills/pg-throughput-per-connection/SKILL.md).
 
-**MySQL 8.4**, mesmo tamanho e latência, medido com sysbench ([`benchmarks/throughput/mysql/`](benchmarks/throughput/mysql/)): a página em um comando atende 5.108 req/s com 4 conexões contra 1.743 do N+1 no melhor caso (latência 7,3 ms → 0,78 ms); `SKIP LOCKED` atende 1.937 jobs/s contra cerca de 215, sem espera por lock; 16 partes do contador chegam a 3.113 updates/s enquanto uma linha só fica em cerca de 515. Duas descobertas próprias do MySQL: no REPEATABLE READ padrão as duas versões da fila têm centenas de deadlocks por segundo, então a fila precisa de READ COMMITTED; e cada commit espera o redo log e o binary log, então reduzir round trips ajuda muito menos as escritas do que reduzir commits.
+**MySQL 8.4**, mesmo tamanho e latência, medido com sysbench, mediana de 5 rodadas ([`benchmarks/throughput/mysql/`](benchmarks/throughput/mysql/)): a página em um comando atende 5.498 req/s com 4 conexões contra 2.725 do N+1 no melhor caso (latência 6,9 ms → 0,73 ms); `SKIP LOCKED` atende 2.884 jobs/s contra no máximo 233, sem espera por lock; 16 partes do contador chegam a 2.824 updates/s enquanto uma linha só fica em cerca de 535. Duas descobertas próprias do MySQL: no REPEATABLE READ padrão as duas versões da fila têm centenas de deadlocks por segundo, então a fila precisa de READ COMMITTED; e cada commit espera o redo log e o binary log, então reduzir round trips ajuda muito menos as escritas do que reduzir commits.
 
 ---
 

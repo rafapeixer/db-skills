@@ -1,0 +1,9 @@
+date: 2026-12-10 (runs from 23:09Z on commit a8a14e6, the same tree as 6876c18 after a rebase)
+host: AMD Ryzen 9 5900X (12 cores / 24 threads), 64 GB RAM, Windows 10, Docker Desktop on WSL2
+docker: 29.10.1
+docker_resources: CPUs=24 Mem=33605758976 Kernel=6.18.58.1-microsoft-standard-WSL2
+cpu_topology: SMT siblings are adjacent inside the Docker VM (0-1, 2-3, ...)
+db: mysql:8.4, --cpuset-cpus 4,6 (two physical cores, their siblings left idle), --memory 1g, innodb_buffer_pool_size=512M, max_connections=100, TLS off
+client: ubuntu:24.04 + sysbench, --cpuset-cpus 12-23
+warmup: 5 s unmeasured per point
+rtt: 0.5ms   seconds_per_point: 20   runs: 5

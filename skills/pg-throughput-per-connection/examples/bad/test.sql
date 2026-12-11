@@ -115,7 +115,7 @@ SELECT dblink_exec('app', 'BEGIN');
 SELECT dblink_exec('app', $q$UPDATE stock SET qty = qty - 1 WHERE sku = 'SKU-1'$q$);
 -- MISTAKE: one row for every request. The row lock lasts until the sale
 -- commits, so concurrent sales run one at a time; in the benchmark this row
--- peaked at 1,671 tps with 4 connections and fell to 1,348 with 64.
+-- peaked at 1,682 tps with 4 connections and fell to 1,239 with 64.
 BEGIN;
 SET LOCAL lock_timeout = '200ms';
 SELECT assert_error($q$UPDATE stock SET qty = qty - 1 WHERE sku = 'SKU-1'$q$, '55P03', 'a second sale waits for the first to commit');

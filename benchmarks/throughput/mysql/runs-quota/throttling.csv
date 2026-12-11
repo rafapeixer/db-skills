@@ -1,0 +1,25 @@
+scenario,variant,connections,tps,cfs_periods,throttled_periods,throttled_pct
+page,naive,4,581,536,0,0
+page,naive,16,2026,272,250,92
+page,naive,64,1544,303,252,83
+page,good,4,5502,266,0,0
+page,good,16,9059,275,251,91
+page,good,64,6340,315,252,80
+write,naive,4,626,267,0,0
+write,naive,16,1992,270,0,0
+write,naive,64,2770,286,251,88
+write,good,4,682,267,0,0
+write,good,16,2403,266,0,0
+write,good,64,3505,288,248,86
+queue,naive,4,234,263,0,0
+queue,naive,16,225,266,0,0
+queue,naive,64,67,279,252,90
+queue,good,4,642,266,0,0
+queue,good,16,2019,268,0,0
+queue,good,64,302,301,253,84
+counter,naive,4,538,265,0,0
+counter,naive,16,534,263,0,0
+counter,naive,64,529,268,0,0
+counter,good,4,934,266,0,0
+counter,good,16,2256,269,0,0
+counter,good,64,3283,,,not read (container already removed)

@@ -13,12 +13,16 @@ Todas as mudanças relevantes do projeto ficam registradas aqui. O formato segue
 ## [Unreleased]
 
 ### Added
+- Workflow [`db-migration-replay`](skills/db-migration-replay/SKILL.md) e a ferramenta por trás dele, [`tools/migration-replay/`](tools/migration-replay/replay.sh): executa uma migration de PostgreSQL numa cópia local e descartável do seu schema, com um milhão de linhas sintéticas por tabela e tráfego de leitura e escrita ao vivo, mede quanto tempo as requisições esperam e qual lock ela pega, verifica se o custo cresce com a tabela, projeta para o tamanho de produção, testa atrás de uma transação longa e imita o executor de migrations (plain, uma transação, goose). O seu banco nunca é tocado. Um autoteste (`tools/migration-replay/test/run.sh`) confere o veredito certo em oito migrations conhecidas.
+- A nota de início de sessão sugere `/db-skills:db-migration-replay` antes de uma migration de PostgreSQL ir para produção.
+- Quatro tarefas de eval que parecem tickets comuns num repositório Go pequeno com migrations do goose (`evals/repo-*`: índice para uma query nova, foreign key, `SET NOT NULL`, e-mail único sem diferenciar maiúsculas), sem nenhuma palavra sobre o tamanho da tabela. O [`benchmarks/generated-code/repo-migration/check.sh`](benchmarks/generated-code/repo-migration/check.sh) executa cada migration que o agente adiciona como o goose executaria. O `validate.sh` confere que as quatro tarefas usam o mesmo repositório de teste.
 - [`benchmarks/generated-code/`](benchmarks/generated-code/README.md): dá nota ao código que o agente escreve executando-o num banco descartável e sem rede, em vez de lê-lo. Primeira tarefa: `mysql-transfer`, com a carga que o prompt descreve (3.200 transferências concorrentes) e um deadlock forçado que só o retry da transação inteira sobrevive. Três procedures de referência mostram o que cada verificação pega.
 
 ### Fixed
 - README: a falha do eval `mysql-transfer` dizia que uma transferência concorrente "perde dinheiro". Executando o código, a soma dos saldos fica certa; o que se perde é a transferência que o InnoDB escolhe como vítima do deadlock.
 
 ### Measured
+- Tarefas de repositório, Claude Sonnet 5.5, 3 execuções por lado (triagem): sem o plugin, 12 de 12 migrations travariam o tráfego de produção (projeção de 9 a 209 s de requisições travadas numa tabela de 200 milhões de linhas); com ele, 12 de 12 rodaram com segurança sob o goose. [`results/2026-12-11-sonnet-triage`](benchmarks/generated-code/repo-migration/results/2026-12-11-sonnet-triage/README.md).
 - `mysql-transfer`, procedures de referência: debitar e depois creditar perde 605–636 de 3.200 transferências por deadlock (quatro rodadas); travar as duas linhas em ordem de id não perde nenhuma, mas perde 20 de 20 num deadlock forçado com outro trecho de código; com retry limitado no 1213, perde 0 de 20. [`benchmarks/generated-code/README.md`](benchmarks/generated-code/README.md#mysql-transfer).
 
 ## [0.4.2] — 2026-12-11

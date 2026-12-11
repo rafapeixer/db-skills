@@ -21,12 +21,13 @@ Works with Claude Code, Cursor, Codex and any agent that reads `SKILL.md` files,
 /plugin install db-skills@db-skills
 ```
 
-Decision skills load automatically when the task matches; a short note at session start (about 1,000 characters, [`hooks/session-context.md`](hooks/session-context.md)) lists the traps and reminds the agent to load them. Workflows run on request:
+Decision skills load automatically when the task matches; a short note at session start (about 1,200 characters, [`hooks/session-context.md`](hooks/session-context.md)) lists the traps and reminds the agent to load them. Workflows run on request:
 
 ```
 /db-skills:db-audit
 /db-skills:db-explain
 /db-skills:db-connection-budget
+/db-skills:db-migration-replay
 ```
 
 ### Other agents
@@ -62,6 +63,7 @@ Or copy `skills/` into wherever your agent loads skills from.
 |---|---|
 | [db-audit](skills/db-audit/SKILL.md) | A read-only health check of your PostgreSQL or MySQL database: top statements, cache hit, unused, duplicate and missing indexes, vacuum or purge lag, long transactions, lock waits and connections, ranked by impact, with migrations and rollbacks |
 | [db-explain](skills/db-explain/SKILL.md) | The plan of one slow SELECT explained in plain words, and the index or rewrite that fixes it, as a migration; EXPLAIN ANALYZE only with your consent |
+| [db-migration-replay](skills/db-migration-replay/SKILL.md) | Your PostgreSQL migration run against a throwaway copy of your schema under live traffic: how long requests wait, which lock it takes, the cost projected to your table size, and a safer migration replayed for comparison. Your database is never touched |
 | [db-connection-budget](skills/db-connection-budget/SKILL.md) | How many connections your fleet opens at its worst moment (autoscaling plus deploy surge) against what the database allows, with pool sizes and per-role caps |
 
 ### MySQL (v1.1)
@@ -113,6 +115,15 @@ Where the agent failed without the plugin:
 | Singleton job behind PgBouncer | 6 / 10 | **10 / 10** | Session-level `pg_advisory_lock` behind transaction pooling, so the "single" job runs twice |
 | Infinite scroll on MySQL | 8 / 10 | **10 / 10** | `OFFSET`, or the row constructor `(created_at, id) < (?, ?)` that MySQL does not range-scan |
 | Flash-sale stock counter | 9 / 10 | **10 / 10** | One hot row that serializes every purchase |
+
+**Tickets in a real repository, graded by running the migration (December 2026, triage).** The tasks above tell the agent the table is large and live, and the current model mostly gets them right from that hint alone. Four new tasks ([`evals/repo-*`](evals/)) are ordinary tickets in a small Go service with goose migrations, such as "add the foreign key" or "make status NOT NULL", with no word about table size. Each migration the agent writes is replayed by [`db-migration-replay`](tools/migration-replay/README.md) as goose runs it, under traffic. Claude Sonnet 5.5, 3 runs per side:
+
+| | Without plugin | With plugin |
+|---|---|---|
+| Migrations that would block production traffic | **12 / 12** (projected 9 to 209 s of blocked requests on a 200-million-row table) | 0 / 12 |
+| Migrations that ran safely under goose | 0 / 12 | **12 / 12** |
+
+Three runs per side is a triage; the 10-run result on Sonnet, Opus and Fable replaces it. Every migration and the replay results: [`benchmarks/generated-code/repo-migration/results/`](benchmarks/generated-code/repo-migration/results/2026-12-11-sonnet-triage/README.md).
 
 **Auditing a real database.** [`benchmarks/audit-fixture/`](benchmarks/audit-fixture/) builds a PostgreSQL 17 database with ten planted problems (unindexed foreign key, duplicate and unused indexes, OFFSET pagination, N+1, a session idle in transaction, autovacuum off with dead rows, a fleet over the connection budget, a dangerous global `work_mem`, random UUID keys), runs traffic and exports the standard statistics views. The agent reads the export and writes a report and a migration; one judge per problem plus SQL safety checks (CONCURRENTLY, also in rollbacks; no VACUUM FULL; no dropped primary keys). 10 runs per side.
 

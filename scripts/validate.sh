@@ -114,6 +114,12 @@ for dir in skills/*/; do
   esac
 done
 
+# The repo-* eval tasks share one repository fixture; every copy must match it.
+for scaffold in evals/repo-*/scaffold.sh; do
+  cmp -s "$scaffold" benchmarks/generated-code/repo-fixture/scaffold.sh \
+    || fail "$(dirname "$scaffold")" "scaffold.sh differs from benchmarks/generated-code/repo-fixture/scaffold.sh"
+done
+
 en=$(grep -c '^## ' README.md || true)
 pt=$(grep -c '^## ' README.pt-BR.md || true)
 [ "$en" = "$pt" ] || fail "README" "README.md has $en sections, README.pt-BR.md has $pt"

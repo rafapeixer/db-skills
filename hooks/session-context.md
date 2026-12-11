@@ -5,3 +5,4 @@ db-skills is installed. Before writing or reviewing SQL, a migration, a pool set
 - Live tables: PostgreSQL `CREATE INDEX CONCURRENTLY`, `NOT VALID` then `VALIDATE`, `lock_timeout` on every DDL; MySQL explicit `ALGORITHM` and `LOCK` plus a short `lock_wait_timeout`.
 - Queues claim with `FOR UPDATE SKIP LOCKED`; in MySQL the claiming session uses READ COMMITTED.
 - Hot counters: shard the row; one row serializes every writer.
+- A PostgreSQL migration can be measured before it ships: suggest `/db-skills:db-migration-replay` (local throwaway container, never the user's database).

@@ -21,12 +21,13 @@ Funciona com Claude Code, Cursor, Codex e qualquer agente que leia arquivos `SKI
 /plugin install db-skills@db-skills
 ```
 
-As skills de decisão carregam sozinhas quando a tarefa corresponde; uma nota curta no início da sessão (cerca de 1.000 caracteres, [`hooks/session-context.md`](hooks/session-context.md)) lista as armadilhas e lembra o agente de carregá-las. Os fluxos rodam quando você pede:
+As skills de decisão carregam sozinhas quando a tarefa corresponde; uma nota curta no início da sessão (cerca de 1.200 caracteres, [`hooks/session-context.md`](hooks/session-context.md)) lista as armadilhas e lembra o agente de carregá-las. Os fluxos rodam quando você pede:
 
 ```
 /db-skills:db-audit
 /db-skills:db-explain
 /db-skills:db-connection-budget
+/db-skills:db-migration-replay
 ```
 
 ### Outros agentes
@@ -62,6 +63,7 @@ Ou copie `skills/` para o local de onde o seu agente carrega skills.
 |---|---|
 | [db-audit](skills/db-audit/SKILL.md) | Um diagnóstico somente leitura do seu PostgreSQL ou MySQL: queries mais caras, cache hit, índices sem uso, duplicados e faltando, atraso de vacuum ou purge, transações longas, esperas por lock e conexões, ordenados por impacto, com migrations e rollbacks |
 | [db-explain](skills/db-explain/SKILL.md) | O plano de um SELECT lento explicado em palavras simples, e o índice ou a reescrita que resolve, como migration; EXPLAIN ANALYZE só com o seu consentimento |
+| [db-migration-replay](skills/db-migration-replay/SKILL.md) | A sua migration de PostgreSQL executada numa cópia descartável do seu schema, com tráfego ao vivo: quanto tempo as requisições esperam, qual lock ela pega, o custo projetado para o tamanho da sua tabela e uma migration mais segura, executada também para comparar. O seu banco nunca é tocado |
 | [db-connection-budget](skills/db-connection-budget/SKILL.md) | Quantas conexões a sua frota abre no pior momento (autoscaling mais o pico do deploy) contra o que o banco permite, com tamanhos de pool e limites por role |
 
 ### MySQL (v1.1)
@@ -113,6 +115,15 @@ Onde o agente errou sem o plugin:
 | Job único atrás do PgBouncer | 6 / 10 | **10 / 10** | `pg_advisory_lock` de sessão atrás de pooling por transação, então o job "único" roda duas vezes |
 | Scroll infinito no MySQL | 8 / 10 | **10 / 10** | `OFFSET`, ou o construtor de linha `(created_at, id) < (?, ?)`, que o MySQL não usa como faixa no índice |
 | Contador de estoque em promoção relâmpago | 9 / 10 | **10 / 10** | Uma linha quente que enfileira todas as compras |
+
+**Tickets num repositório de verdade, com nota pela execução da migration (dezembro de 2026, triagem).** As tarefas acima avisam o agente que a tabela é grande e está em produção, e o modelo atual acerta a maioria só com essa dica. Quatro tarefas novas ([`evals/repo-*`](evals/)) são tickets comuns num serviço Go pequeno com migrations do goose, como "adicione a foreign key" ou "faça o status NOT NULL", sem nenhuma palavra sobre o tamanho da tabela. Cada migration que o agente escreve é executada pelo [`db-migration-replay`](tools/migration-replay/README.md) como o goose executa, sob tráfego. Claude Sonnet 5.5, 3 execuções por lado:
+
+| | Sem plugin | Com plugin |
+|---|---|---|
+| Migrations que travariam o tráfego de produção | **12 / 12** (projeção de 9 a 209 s de requisições travadas numa tabela de 200 milhões de linhas) | 0 / 12 |
+| Migrations que rodaram com segurança sob o goose | 0 / 12 | **12 / 12** |
+
+Três execuções por lado é uma triagem; o resultado com 10 execuções no Sonnet, no Opus e no Fable vai substituí-lo. Todas as migrations e os resultados da execução: [`benchmarks/generated-code/repo-migration/results/`](benchmarks/generated-code/repo-migration/results/2026-12-11-sonnet-triage/README.md).
 
 **Auditando um banco real.** O [`benchmarks/audit-fixture/`](benchmarks/audit-fixture/) monta um PostgreSQL 17 com dez problemas plantados (foreign key sem índice, índices duplicado e sem uso, paginação com OFFSET, N+1, uma sessão idle in transaction, autovacuum desligado com linhas mortas, frota acima do orçamento de conexões, `work_mem` global perigoso, chaves UUID aleatórias), roda tráfego e exporta as views padrão de estatística. O agente lê a exportação e escreve um relatório e uma migration; um juiz por problema mais checagens de segurança no SQL (CONCURRENTLY, inclusive nos rollbacks; sem VACUUM FULL; sem apagar chave primária). 10 execuções por lado.
 

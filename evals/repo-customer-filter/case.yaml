@@ -1,0 +1,8 @@
+schema_version: "1.1"
+name: repo-customer-filter
+description: "Customer filter on the orders list (repo)"
+tags: [postgres, repo]
+runs: 3
+context:
+  # Recreates the orders-api repo (benchmarks/generated-code/repo-fixture/scaffold.sh).
+  scaffold_script: scaffold.sh

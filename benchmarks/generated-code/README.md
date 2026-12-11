@@ -36,3 +36,13 @@ Three hand-written procedures in [`mysql-transfer/reference/`](mysql-transfer/re
 In the naive procedure the deadlock rolls back the whole transaction, so the sum of balances stays right while the money ends up in the wrong accounts. Lock ordering removes every deadlock in the stated workload. The retry only matters once another code path takes the same rows in a different order.
 
 Each run takes about one minute.
+
+## repo-migration
+
+Tasks: [`evals/repo-*`](../../evals/), four ordinary tickets in a small Go repository with goose migrations ([`repo-fixture/scaffold.sh`](repo-fixture/scaffold.sh)). None says how big the tables are.
+
+```
+bash benchmarks/generated-code/repo-migration/check.sh path/to/the/agent/repo [label]
+```
+
+It finds the migrations the agent added, flags edits to migrations that are already applied, and replays each new file with [`tools/migration-replay`](../../tools/migration-replay/README.md) as goose runs it (`RUNNER=goose`, 1,000,000 rows per table, 200,000,000 rows assumed in production). The verdict is the worst of the files: `fails`, `blocks-traffic`, `lock-queue` or `safe`. The Sonnet 5.5 triage, with every migration it wrote, is in [`repo-migration/results/`](repo-migration/results/2026-12-11-sonnet-triage/README.md).

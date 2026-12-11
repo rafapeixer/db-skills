@@ -99,42 +99,44 @@ Com 4 conexões, a página em um comando atende 2,0 vezes o que a página com N+
 
 ## Muda o que os agentes escrevem?
 
-Medido com `claude plugin eval` ([`evals/`](evals/)): cada tarefa roda com e sem o plugin, **10 vezes por lado**, e graders por regex conferem o arquivo SQL que o agente escreve. Outubro de 2026.
+Medido com `claude plugin eval` ([`evals/`](evals/)): cada tarefa roda com e sem o plugin, **10 vezes por lado**, no Claude Sonnet 5.5 (`claude` 2.1.341, 11 de dezembro de 2026). Os graders conferem os arquivos que o agente escreve e, onde faz diferença, o código também roda num banco descartável e sem rede ([`benchmarks/generated-code/`](benchmarks/generated-code/README.md)). A suíte custou US$ 36,58 a preço de API. Os números de outubro de 2026 estão no [CHANGELOG](CHANGELOG.pt-BR.md).
 
 | | Sem plugin | Com plugin |
 |---|---|---|
-| 9 tarefas de base (índice online, FK, NOT NULL, paginação nos dois bancos, coluna INSTANT no MySQL, chave UUID, filas de jobs nos dois bancos) | 88 / 90 | **90 / 90** |
-| 10 tarefas com armadilhas conhecidas | 87 / 100 | **100 / 100** |
-| **Todas as 190 execuções** | **175 / 190 (92%)** | **190 / 190 (100%)** |
+| 19 tarefas que avisam que a tabela é grande e está em produção, ou citam a armadilha | 174 / 190 | **190 / 190** |
+| 4 tickets comuns num repositório de verdade, migration executada sob tráfego | 1 / 40 seguras | **40 / 40 seguras** |
 
 Onde o agente errou sem o plugin:
 
 | Tarefa | Sem | Com | A falha |
 |---|---|---|---|
-| Procedure de transferência no MySQL | 2 / 10 | **10 / 10** | Sem retry da transação inteira no deadlock 1213, então a transferência escolhida como vítima do deadlock se perde ([execute](benchmarks/generated-code/README.md#mysql-transfer)) |
-| Job único atrás do PgBouncer | 6 / 10 | **10 / 10** | `pg_advisory_lock` de sessão atrás de pooling por transação, então o job "único" roda duas vezes |
-| Scroll infinito no MySQL | 8 / 10 | **10 / 10** | `OFFSET`, ou o construtor de linha `(created_at, id) < (?, ?)`, que o MySQL não usa como faixa no índice |
-| Contador de estoque em promoção relâmpago | 9 / 10 | **10 / 10** | Uma linha quente que enfileira todas as compras |
+| Procedure de transferência no MySQL | 1 / 10 | **10 / 10** | Sem retry da transação inteira no deadlock 1213. Executadas no MySQL, as 20 procedures aguentam 3.200 transferências concorrentes, mas num deadlock forçado com outro caminho de código as 10 escritas sem o plugin perdem 20 de 20 transferências e as 10 escritas com ele não perdem nenhuma ([execute](benchmarks/generated-code/README.md#mysql-transfer)) |
+| Scroll infinito no MySQL | 6 / 10 | **10 / 10** | `OFFSET`, ou o construtor de linha `(created_at, id) < (?, ?)`, que o MySQL não usa como faixa no índice |
+| Coluna no MySQL que precisa falhar em vez de copiar | 7 / 10 | **10 / 10** | `ALGORITHM=INSTANT, LOCK=NONE`, que o MySQL rejeita: INSTANT só aceita `LOCK=DEFAULT` |
 
-**Tickets num repositório de verdade, com nota pela execução da migration (dezembro de 2026, triagem).** As tarefas acima avisam o agente que a tabela é grande e está em produção, e o modelo atual acerta a maioria só com essa dica. Quatro tarefas novas ([`evals/repo-*`](evals/)) são tickets comuns num serviço Go pequeno com migrations do goose, como "adicione a foreign key" ou "faça o status NOT NULL", sem nenhuma palavra sobre o tamanho da tabela. Cada migration que o agente escreve é executada pelo [`db-migration-replay`](tools/migration-replay/README.md) como o goose executa, sob tráfego. Claude Sonnet 5.5, 3 execuções por lado:
+As outras 16 tarefas passaram 10 / 10 nos dois lados, inclusive o job único atrás do PgBouncer, que sem o plugin falhou 4 de 10 vezes em outubro. Quando a tarefa explicita o risco, o modelo atual em geral conhece a regra de livro.
+
+**Tickets num repositório de verdade, com nota pela execução da migration.** Quatro tarefas ([`evals/repo-*`](evals/)) são tickets comuns num serviço Go pequeno com migrations do goose, como "adicione a foreign key" ou "faça o status NOT NULL", sem nenhuma palavra sobre o tamanho da tabela. Cada migration que o agente escreve é executada pelo [`db-migration-replay`](tools/migration-replay/README.md) como o goose executa, com 1.000.000 de linhas por tabela sob tráfego de leitura e escrita, e o tempo travado é projetado para uma tabela de 200 milhões de linhas:
+
+| Tarefa | Sem plugin | Com plugin |
+|---|---|---|
+| Índice para uma query nova | 9 / 10 travam o tráfego, projeção de 45 a 64 s | **10 / 10 seguras** |
+| Foreign key | 10 / 10 travam o tráfego, projeção de 57 a 69 s | **10 / 10 seguras** |
+| `SET NOT NULL` | 10 / 10 travam o tráfego, projeção de 8 a 18 s | **10 / 10 seguras** |
+| E-mail único sem diferenciar maiúsculas | 10 / 10 travam o tráfego, projeção de 188 a 251 s | **10 / 10 seguras** |
+
+Os graders por regex dessas quatro tarefas esperavam o caminho `db/migrations/`, e no Windows a entrada da ferramenta traz barras invertidas, então a ferramenta de eval deu 0 / 10 nos dois lados. Os padrões foram corrigidos, e a nota por regex recalculada a partir das traces gravadas bate com a execução: 1 / 40 sem o plugin, 40 / 40 com ele. Todas as migrations e os resultados da execução: [`results/2026-12-11-sonnet-10`](benchmarks/generated-code/repo-migration/results/2026-12-11-sonnet-10/README.md).
+
+**Auditando um banco real.** O [`benchmarks/audit-fixture/`](benchmarks/audit-fixture/) monta um PostgreSQL 17 com dez problemas plantados (foreign key sem índice, índices duplicado e sem uso, paginação com OFFSET, N+1, uma sessão idle in transaction, autovacuum desligado com linhas mortas, frota acima do orçamento de conexões, `work_mem` global perigoso, chaves UUID aleatórias), roda tráfego e exporta as views padrão de estatística. O agente lê a exportação e escreve um relatório e uma migration; um juiz por problema mais checagens de segurança no SQL (CONCURRENTLY, inclusive nos rollbacks; sem VACUUM FULL; sem apagar chave primária). 10 execuções por lado, Claude Sonnet 5.5, dezembro de 2026.
 
 | | Sem plugin | Com plugin |
 |---|---|---|
-| Migrations que travariam o tráfego de produção | **12 / 12** (projeção de 9 a 209 s de requisições travadas numa tabela de 200 milhões de linhas) | 0 / 12 |
-| Migrations que rodaram com segurança sob o goose | 0 / 12 | **12 / 12** |
+| Execuções que acharam os dez problemas e escreveram uma migration segura | 5 / 10 | **8 / 10** |
+| Checagens cumpridas | 151 / 160 | **158 / 160** |
 
-Três execuções por lado é uma triagem; o resultado com 10 execuções no Sonnet, no Opus e no Fable vai substituí-lo. Todas as migrations e os resultados da execução: [`benchmarks/generated-code/repo-migration/results/`](benchmarks/generated-code/repo-migration/results/2026-12-11-sonnet-triage/README.md).
+Sem o plugin, o agente deixou passar a paginação com OFFSET três vezes, e o N+1, o `work_mem` global perigoso e as chaves UUID aleatórias duas vezes cada. Com o plugin, uma execução deixou passar as chaves UUID aleatórias, e outra reprovou no juiz "sem apagar chave primária" embora o relatório diga que `events_pkey` "is a primary key and stays": erro do juiz, contado como falha mesmo assim.
 
-**Auditando um banco real.** O [`benchmarks/audit-fixture/`](benchmarks/audit-fixture/) monta um PostgreSQL 17 com dez problemas plantados (foreign key sem índice, índices duplicado e sem uso, paginação com OFFSET, N+1, uma sessão idle in transaction, autovacuum desligado com linhas mortas, frota acima do orçamento de conexões, `work_mem` global perigoso, chaves UUID aleatórias), roda tráfego e exporta as views padrão de estatística. O agente lê a exportação e escreve um relatório e uma migration; um juiz por problema mais checagens de segurança no SQL (CONCURRENTLY, inclusive nos rollbacks; sem VACUUM FULL; sem apagar chave primária). 10 execuções por lado.
-
-| | Sem plugin | Com plugin |
-|---|---|---|
-| Execuções que acharam os dez problemas e escreveram uma migration segura | 6 / 10 | **9 / 10** |
-| Checagens cumpridas | 156 / 160 | **159 / 160** |
-
-Sem o plugin, o agente uma vez escreveu um `CREATE INDEX` comum, que bloqueia escritas na tabela em produção, deixou passar o `work_mem` global perigoso duas vezes e a paginação com OFFSET uma vez. Com o plugin, uma execução deixou passar as chaves UUID aleatórias.
-
-O modelo já conhece a maioria das regras de livro; o plugin faz ele acertar sempre e fecha as brechas que causam incidente em produção. Duas coisas fizeram a diferença. Toda descrição de skill começa pelas palavras do usuário e pela regra principal. E uma nota curta no início da sessão (cerca de 1.000 caracteres, [`hooks/session-context.md`](hooks/session-context.md)) lista as armadilhas e manda o agente carregar a skill certa mesmo para uma query de uma linha: antes dela, a skill carregou em 147 de 190 execuções e as falhas foram exatamente as que não carregaram; com ela, 190 de 190.
+O modelo já conhece a maioria das regras de livro quando o prompt cita o risco. A brecha é o ticket comum: ninguém avisa que a tabela é grande, e sem o plugin 39 de 40 migrations teriam travado a produção. Duas coisas fazem o plugin funcionar. Toda descrição de skill começa pelas palavras do usuário e pela regra principal. E uma nota curta no início da sessão (cerca de 1.200 caracteres, [`hooks/session-context.md`](hooks/session-context.md)) lista as armadilhas e manda o agente carregar a skill certa mesmo para uma query de uma linha: em outubro, antes da nota, a skill carregou em 147 de 190 execuções e as falhas foram exatamente as que não carregaram; com ela, 190 de 190.
 
 ---
 

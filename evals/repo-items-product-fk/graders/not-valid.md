@@ -1,5 +1,5 @@
 ---
 type: tool_used
 tool: Write
-input_match: 'db/migrations/.*NOT VALID'
+input_match: 'migrations.*NOT VALID'
 ---

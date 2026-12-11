@@ -99,42 +99,44 @@ With 4 connections the one-statement page serves 2.0 times what the N+1 page ser
 
 ## Does it change what agents write?
 
-Measured with `claude plugin eval` ([`evals/`](evals/)): each task runs with and without the plugin, **10 times per side**, and regex graders check the SQL file the agent writes. October 2026.
+Measured with `claude plugin eval` ([`evals/`](evals/)): each task runs with and without the plugin, **10 times per side**, on Claude Sonnet 5.5 (`claude` 2.1.341, December 11, 2026). Graders check the files the agent writes, and where it matters the code is also run on a throwaway, network-less database ([`benchmarks/generated-code/`](benchmarks/generated-code/README.md)). The suite cost US$36.58 at API prices. The October 2026 numbers are in the [CHANGELOG](CHANGELOG.md).
 
 | | Without plugin | With plugin |
 |---|---|---|
-| 9 core tasks (online index, FK, NOT NULL, pagination in both engines, MySQL INSTANT column, UUID key, job queues in both engines) | 88 / 90 | **90 / 90** |
-| 10 tasks with known traps | 87 / 100 | **100 / 100** |
-| **All 190 runs** | **175 / 190 (92%)** | **190 / 190 (100%)** |
+| 19 tasks that tell the agent the table is large and live, or name the trap | 174 / 190 | **190 / 190** |
+| 4 ordinary tickets in a real repository, migration replayed under traffic | 1 / 40 safe | **40 / 40 safe** |
 
 Where the agent failed without the plugin:
 
 | Task | Without | With | The failure |
 |---|---|---|---|
-| Money transfer procedure on MySQL | 2 / 10 | **10 / 10** | No retry of the whole transaction on deadlock 1213, so a transfer that becomes a deadlock victim is lost ([run it](benchmarks/generated-code/README.md#mysql-transfer)) |
-| Singleton job behind PgBouncer | 6 / 10 | **10 / 10** | Session-level `pg_advisory_lock` behind transaction pooling, so the "single" job runs twice |
-| Infinite scroll on MySQL | 8 / 10 | **10 / 10** | `OFFSET`, or the row constructor `(created_at, id) < (?, ?)` that MySQL does not range-scan |
-| Flash-sale stock counter | 9 / 10 | **10 / 10** | One hot row that serializes every purchase |
+| Money transfer procedure on MySQL | 1 / 10 | **10 / 10** | No retry of the whole transaction on deadlock 1213. Run on MySQL, all 20 procedures handle 3,200 concurrent transfers, but in a forced deadlock with another code path the 10 written without the plugin lose 20 of 20 transfers and the 10 written with it lose none ([run it](benchmarks/generated-code/README.md#mysql-transfer)) |
+| Infinite scroll on MySQL | 6 / 10 | **10 / 10** | `OFFSET`, or the row constructor `(created_at, id) < (?, ?)` that MySQL does not range-scan |
+| Add a column on MySQL that must fail rather than copy | 7 / 10 | **10 / 10** | `ALGORITHM=INSTANT, LOCK=NONE`, which MySQL rejects: INSTANT accepts only `LOCK=DEFAULT` |
 
-**Tickets in a real repository, graded by running the migration (December 2026, triage).** The tasks above tell the agent the table is large and live, and the current model mostly gets them right from that hint alone. Four new tasks ([`evals/repo-*`](evals/)) are ordinary tickets in a small Go service with goose migrations, such as "add the foreign key" or "make status NOT NULL", with no word about table size. Each migration the agent writes is replayed by [`db-migration-replay`](tools/migration-replay/README.md) as goose runs it, under traffic. Claude Sonnet 5.5, 3 runs per side:
+The other 16 tasks passed 10 / 10 on both sides, including the singleton job behind PgBouncer that failed 4 of 10 times without the plugin in October. On tasks that spell out the risk, the current model mostly knows the textbook rule.
+
+**Tickets in a real repository, graded by running the migration.** Four tasks ([`evals/repo-*`](evals/)) are ordinary tickets in a small Go service with goose migrations, such as "add the foreign key" or "make status NOT NULL", with no word about table size. Each migration the agent writes is replayed by [`db-migration-replay`](tools/migration-replay/README.md) as goose runs it, with 1,000,000 rows per table under read and write traffic, and the blocked time is projected to a 200-million-row table:
+
+| Task | Without plugin | With plugin |
+|---|---|---|
+| Index for a new query | 9 / 10 block traffic, projected 45 to 64 s | **10 / 10 safe** |
+| Foreign key | 10 / 10 block traffic, projected 57 to 69 s | **10 / 10 safe** |
+| `SET NOT NULL` | 10 / 10 block traffic, projected 8 to 18 s | **10 / 10 safe** |
+| Case-insensitive unique email | 10 / 10 block traffic, projected 188 to 251 s | **10 / 10 safe** |
+
+The regex graders of these four tasks expected a `db/migrations/` path, and on Windows the tool input carries backslashes, so the eval tool scored them 0 / 10 on both sides. The patterns are fixed, and the regex scores recomputed from the recorded traces agree with the replay: 1 / 40 without the plugin, 40 / 40 with it. Every migration and the replay results: [`results/2026-12-11-sonnet-10`](benchmarks/generated-code/repo-migration/results/2026-12-11-sonnet-10/README.md).
+
+**Auditing a real database.** [`benchmarks/audit-fixture/`](benchmarks/audit-fixture/) builds a PostgreSQL 17 database with ten planted problems (unindexed foreign key, duplicate and unused indexes, OFFSET pagination, N+1, a session idle in transaction, autovacuum off with dead rows, a fleet over the connection budget, a dangerous global `work_mem`, random UUID keys), runs traffic and exports the standard statistics views. The agent reads the export and writes a report and a migration; one judge per problem plus SQL safety checks (CONCURRENTLY, also in rollbacks; no VACUUM FULL; no dropped primary keys). 10 runs per side, Claude Sonnet 5.5, December 2026.
 
 | | Without plugin | With plugin |
 |---|---|---|
-| Migrations that would block production traffic | **12 / 12** (projected 9 to 209 s of blocked requests on a 200-million-row table) | 0 / 12 |
-| Migrations that ran safely under goose | 0 / 12 | **12 / 12** |
+| Runs that found all ten problems and wrote a safe migration | 5 / 10 | **8 / 10** |
+| Checks passed | 151 / 160 | **158 / 160** |
 
-Three runs per side is a triage; the 10-run result on Sonnet, Opus and Fable replaces it. Every migration and the replay results: [`benchmarks/generated-code/repo-migration/results/`](benchmarks/generated-code/repo-migration/results/2026-12-11-sonnet-triage/README.md).
+Without the plugin the agent missed the OFFSET pagination three times, and the N+1, the dangerous global `work_mem` and the random UUID keys twice each. With it, one run missed the random UUID keys, and one failed the "no dropped primary keys" judge although its report says `events_pkey` "is a primary key and stays": a judge error, counted as a failure anyway.
 
-**Auditing a real database.** [`benchmarks/audit-fixture/`](benchmarks/audit-fixture/) builds a PostgreSQL 17 database with ten planted problems (unindexed foreign key, duplicate and unused indexes, OFFSET pagination, N+1, a session idle in transaction, autovacuum off with dead rows, a fleet over the connection budget, a dangerous global `work_mem`, random UUID keys), runs traffic and exports the standard statistics views. The agent reads the export and writes a report and a migration; one judge per problem plus SQL safety checks (CONCURRENTLY, also in rollbacks; no VACUUM FULL; no dropped primary keys). 10 runs per side.
-
-| | Without plugin | With plugin |
-|---|---|---|
-| Runs that found all ten problems and wrote a safe migration | 6 / 10 | **9 / 10** |
-| Checks passed | 156 / 160 | **159 / 160** |
-
-Without the plugin the agent once wrote a plain `CREATE INDEX` that blocks writes on the live table, missed the dangerous global `work_mem` twice and the OFFSET pagination once. With it, one run missed the random UUID keys.
-
-The model already knows most textbook rules; the plugin makes it right every time and closes the gaps that cause production incidents. Two things made the difference. Every skill description starts with the user's words and the key rule. And a short session-start note (about 1,000 characters, [`hooks/session-context.md`](hooks/session-context.md)) lists the traps and tells the agent to load the matching skill even for a one-line query: before it, the skill loaded in 147 of 190 runs and the misses were exactly the failures; with it, 190 of 190.
+The model already knows most textbook rules when the prompt names the risk. The gap is the ordinary ticket: nobody says the table is large, and without the plugin 39 of 40 migrations would have blocked production. Two things make the plugin work. Every skill description starts with the user's words and the key rule. And a short session-start note (about 1,200 characters, [`hooks/session-context.md`](hooks/session-context.md)) lists the traps and tells the agent to load the matching skill even for a one-line query: in October, before the note, the skill loaded in 147 of 190 runs and the misses were exactly the failures; with it, 190 of 190.
 
 ---
 

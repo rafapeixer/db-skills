@@ -37,6 +37,8 @@ In the naive procedure the deadlock rolls back the whole transaction, so the sum
 
 Each run takes about one minute.
 
+On the code Claude Sonnet 5.5 wrote, 10 runs per side, every procedure passed `verdict`; `retry_verdict` failed all 10 written without the plugin and passed all 10 written with it. One of the ten without the plugin passed the regex grader because `1213` appeared only in a comment. Every procedure and the results: [`mysql-transfer/results/2026-12-11-sonnet-10`](mysql-transfer/results/2026-12-11-sonnet-10/README.md).
+
 ## repo-migration
 
 Tasks: [`evals/repo-*`](../../evals/), four ordinary tickets in a small Go repository with goose migrations ([`repo-fixture/scaffold.sh`](repo-fixture/scaffold.sh)). None says how big the tables are.
@@ -45,4 +47,12 @@ Tasks: [`evals/repo-*`](../../evals/), four ordinary tickets in a small Go repos
 bash benchmarks/generated-code/repo-migration/check.sh path/to/the/agent/repo [label]
 ```
 
-It finds the migrations the agent added, flags edits to migrations that are already applied, and replays each new file with [`tools/migration-replay`](../../tools/migration-replay/README.md) as goose runs it (`RUNNER=goose`, 1,000,000 rows per table, 200,000,000 rows assumed in production). The verdict is the worst of the files: `fails`, `blocks-traffic`, `lock-queue` or `safe`. The Sonnet 5.5 triage, with every migration it wrote, is in [`repo-migration/results/`](repo-migration/results/2026-12-11-sonnet-triage/README.md).
+It finds the migrations the agent added, flags edits to migrations that are already applied, and replays each new file with [`tools/migration-replay`](../../tools/migration-replay/README.md) as goose runs it (`RUNNER=goose`, 1,000,000 rows per table, 200,000,000 rows assumed in production). The verdict is the worst of the files: `fails`, `blocks-traffic`, `lock-queue` or `safe`. Results, with every migration the agent wrote: the Sonnet 5.5 [10-run result](repo-migration/results/2026-12-11-sonnet-10/README.md) and the earlier [3-run triage](repo-migration/results/2026-12-11-sonnet-triage/README.md).
+
+## All checks at once
+
+```
+bash benchmarks/generated-code/grade-all.sh <samples dir> <output dir>
+```
+
+`<samples dir>` holds one `<task>/<arm>-<n>/` folder per run with the files the agent wrote (from a `claude plugin eval --keep-temp` run). It runs every check above, one database at a time, writes one CSV per task and prints a count per task and arm. The 100 samples of a 10-run suite take about two hours.

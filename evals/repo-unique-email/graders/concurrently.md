@@ -1,5 +1,5 @@
 ---
 type: tool_used
 tool: Write
-input_match: 'db/migrations/.*CREATE UNIQUE INDEX CONCURRENTLY'
+input_match: 'migrations.*CREATE UNIQUE INDEX CONCURRENTLY'
 ---

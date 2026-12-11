@@ -55,4 +55,4 @@ It finds the migrations the agent added, flags edits to migrations that are alre
 bash benchmarks/generated-code/grade-all.sh <samples dir> <output dir>
 ```
 
-`<samples dir>` holds one `<task>/<arm>-<n>/` folder per run with the files the agent wrote (from a `claude plugin eval --keep-temp` run). It runs every check above, one database at a time, writes one CSV per task and prints a count per task and arm. The 100 samples of a 10-run suite take about two hours.
+`<samples dir>` holds one `<task>/<arm>-<n>/` folder per run with the files the agent wrote (from a `claude plugin eval --keep-temp` run, copied by [`evals/collect.sh`](../../evals/collect.sh); [`evals/run.sh`](../../evals/run.sh) does the eval, the copy and this in one command). It runs every check above, one database at a time, writes one CSV per task and prints a count per task and arm. The 100 samples of a 10-run suite take about two hours.

@@ -30,6 +30,8 @@
 # Nothing here connects to your database: everything runs in a local container
 # with no network, removed at the end. Requires Docker and Python 3.
 set -euo pipefail
+# python3 on Linux and macOS, python where python3 is missing or a stub (Windows)
+PY=${PYTHON:-$(python3 -c "" 2>/dev/null && echo python3 || echo python)}
 here=$(cd "$(dirname "$0")" && pwd)
 PG_VERSION=${PG_VERSION:-17}
 IMAGE_POSTGRES=${IMAGE_POSTGRES:-postgres:$PG_VERSION}
@@ -48,7 +50,7 @@ FORMAT=${FORMAT:-text}
 log() { [ "$FORMAT" = text ] && echo "$*" >&2 || true; }
 
 # The file the runner would execute.
-python -I - "$(win "$MIGRATION")" "$RUNNER" "$(win "$DB_WORK")/migration.run.sql" "$(win "$DB_WORK")/mode" <<'PY'
+"$PY" -I - "$(win "$MIGRATION")" "$RUNNER" "$(win "$DB_WORK")/migration.run.sql" "$(win "$DB_WORK")/mode" <<'PY'
 import sys, re
 src, runner, out, mode_file = sys.argv[1:]
 text = open(src, encoding="utf-8").read()

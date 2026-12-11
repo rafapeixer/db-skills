@@ -13,8 +13,11 @@ out=$here/out
 rm -rf "$out" && mkdir -p "$out"
 c=dbskills-audit-fixture
 
-docker rm -f "$c" >/dev/null 2>&1 || true
-MSYS_NO_PATHCONV=1 docker run -d --name "$c" -e POSTGRES_PASSWORD=x \
+. ../../tools/lib/docker-guard.sh
+docker_guard_start
+docker rm -f -v "$c" >/dev/null 2>&1 || true
+trap 'docker rm -f -v "$c" >/dev/null 2>&1 || true; docker_guard_end' EXIT
+MSYS_NO_PATHCONV=1 docker run -d $DOCKER_TEST_LABEL --name "$c" -e POSTGRES_PASSWORD=x \
   -v "$(cygpath -m "$out" 2>/dev/null || echo "$out"):/export" \
   postgres:17 -c shared_preload_libraries=pg_stat_statements -c pg_stat_statements.track=all -c work_mem=256MB -c max_connections=100 >/dev/null
 for _ in $(seq 1 60); do docker exec "$c" psql -U postgres -h 127.0.0.1 -c 'select 1' >/dev/null 2>&1 && break; sleep 1; done
@@ -37,7 +40,7 @@ docker exec "$c" pg_dump -s -U postgres --no-owner --no-privileges shop | grep -
 docker exec "$c" sh -c 'chmod a+r /export/*'
 
 kill "$idle" 2>/dev/null || true
-docker rm -f "$c" >/dev/null
+docker rm -f -v "$c" >/dev/null
 
 cat >"$out/deploy.yaml" <<'EOF'
 # orders-api deployment (excerpt)

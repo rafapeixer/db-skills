@@ -4,11 +4,13 @@
 #   bash benchmarks/generated-code/grade-all.sh <samples dir> <output dir>
 #
 # <samples dir> holds <case>/<arm>-<n>/ folders with what the agent wrote
-# (scripts/eval-collect.sh in the workspace makes them from a --keep-temp run).
+# (evals/collect.sh makes them from a --keep-temp run).
 # Writes <output dir>/mysql-transfer.csv and <output dir>/repo-migration.csv,
 # then prints a summary per case and arm. Runs one database at a time so the
 # timings of one sample do not disturb another.
 set -euo pipefail
+# python3 on Linux and macOS, python where python3 is missing or a stub (Windows)
+PY=${PYTHON:-$(python3 -c "" 2>/dev/null && echo python3 || echo python)}
 here=$(cd "$(dirname "$0")" && pwd)
 [ $# -eq 2 ] || { echo "usage: $0 <samples dir> <output dir>" >&2; exit 2; }
 samples=$(cd "$1" && pwd); mkdir -p "$2"; out=$(cd "$2" && pwd)
@@ -31,7 +33,7 @@ for d in "$samples"/repo-*/*/; do
   bash "$here/repo-migration/check.sh" "$d" "$c/$a" >> "$out/repo-migration.csv"
 done
 
-python -I - "$out" <<'PY'
+"$PY" -I - "$out" <<'PY'
 import csv, sys, os, collections
 out = sys.argv[1]
 for name, col in (("mysql-transfer.csv", ("verdict", "retry_verdict")), ("repo-migration.csv", ("verdict",))):

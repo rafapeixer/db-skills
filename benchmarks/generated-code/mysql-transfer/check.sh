@@ -35,6 +35,8 @@
 # The SQL under test is untrusted: it runs only inside the container, which has
 # no network (--network none) and is removed at the end.
 set -euo pipefail
+# python3 on Linux and macOS, python where python3 is missing or a stub (Windows)
+PY=${PYTHON:-$(python3 -c "" 2>/dev/null && echo python3 || echo python)}
 export MSYS_NO_PATHCONV=1
 
 COLS="label,loads,single_ok,sum_ok,balances_ok,calls,errors_1213,errors_1205,errors_other,deadlocks,seconds,calls_per_sec,verdict,forced_rounds,forced_lost,retry_verdict"
@@ -54,11 +56,13 @@ work=$(mktemp -d)
 # Docker and Python on Windows need a Windows path; elsewhere this is a no-op.
 win() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else echo "$1"; fi; }
 db="gen-transfer-$$"
-cleanup() { docker rm -f "$db" >/dev/null 2>&1 || true; rm -rf "$work"; }
+. "$here/../../../tools/lib/docker-guard.sh"
+cleanup() { docker rm -f -v "$db" >/dev/null 2>&1 || true; rm -rf "$work"; docker_guard_end; }
 trap cleanup EXIT
+docker_guard_start
 
 # Workload and expected balances, deterministic from the seed.
-python -I - "$(win "$work")" "$WORKERS" "$CALLS" "$SEED" <<'PY'
+"$PY" -I - "$(win "$work")" "$WORKERS" "$CALLS" "$SEED" <<'PY'
 import random, sys, os
 work, workers, calls, seed = sys.argv[1], int(sys.argv[2]), int(sys.argv[3]), int(sys.argv[4])
 rnd = random.Random(seed)
@@ -76,7 +80,7 @@ PY
 cp "$SQL_FILE" "$work/transfer.sql"
 cp "$here/setup.sql" "$here/round.sh" "$work/"
 
-docker run -d --name "$db" --network none --cpuset-cpus "$CPUSET" --memory 1g \
+docker run -d $DOCKER_TEST_LABEL --name "$db" --network none --cpuset-cpus "$CPUSET" --memory 1g \
   -e MYSQL_ROOT_PASSWORD=x -e MYSQL_DATABASE=t "$IMAGE" >/dev/null
 for _ in $(seq 1 90); do
   docker exec "$db" mysql -uroot -px -h127.0.0.1 -e 'SELECT 1' >/dev/null 2>&1 && break

@@ -43,18 +43,24 @@ else
 fi
 warmup=${WARMUP:-5}
 
-docker rm -f "$db" "$client" >/dev/null 2>&1 || true
-docker network rm "$net" >/dev/null 2>&1 || true
+. ../../tools/lib/docker-guard.sh
+docker_guard_start
+cleanup() {
+  docker rm -f -v "$db" "$client" >/dev/null 2>&1 || true
+  docker network rm "$net" >/dev/null 2>&1 || true
+}
+cleanup
+trap 'cleanup; docker_guard_end' EXIT
 docker network create "$net" >/dev/null
 
-docker run -d --name "$db" --network "$net" "${db_cpu[@]}" --memory 1g -e POSTGRES_PASSWORD=x \
+docker run -d $DOCKER_TEST_LABEL --name "$db" --network "$net" "${db_cpu[@]}" --memory 1g -e POSTGRES_PASSWORD=x \
   postgres:17 -c max_connections=100 -c shared_buffers=256MB >/dev/null
 for _ in $(seq 1 60); do docker exec "$db" psql -U postgres -h 127.0.0.1 -c 'select 1' >/dev/null 2>&1 && break; sleep 1; done
 docker exec "$db" psql -q -U postgres -c "CREATE DATABASE shop"
 docker exec -i "$db" psql -q -v ON_ERROR_STOP=1 -U postgres -d shop <setup.sql
 
 # Client: pgbench with iproute2, latency added on its network interface.
-docker run -d --name "$client" --network "$net" ${client_cpu[@]+"${client_cpu[@]}"} --cap-add NET_ADMIN -e PGPASSWORD=x \
+docker run -d $DOCKER_TEST_LABEL --name "$client" --network "$net" ${client_cpu[@]+"${client_cpu[@]}"} --cap-add NET_ADMIN -e PGPASSWORD=x \
   --entrypoint sleep postgres:17 infinity >/dev/null
 # apt mirrors fail now and then; retry before giving up.
 for attempt in 1 2 3; do
@@ -94,5 +100,5 @@ for scenario in page write queue counter; do
   done
 done
 rm -f lockwaits.tmp
-docker rm -f "$db" "$client" >/dev/null
+docker rm -f -v "$db" "$client" >/dev/null
 docker network rm "$net" >/dev/null

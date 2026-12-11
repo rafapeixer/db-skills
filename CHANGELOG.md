@@ -12,6 +12,13 @@ All notable changes to this project are recorded here. The format is based on [K
 
 ## [Unreleased]
 
+### Added
+- [`evals/run.sh`](evals/run.sh): one command reproduces the eval (the suite with and without the plugin, the copy of what the agent wrote, every execution check). [`evals/README.md`](evals/README.md) classifies every grader as `incident`, `objective` or `preference`; two graders found to fail correct answers (`pg-hot-counter/sharded`, `pg-singleton-pgbouncer/xact-lock`) are `preference`.
+
+### Fixed
+- Test containers were removed with `docker rm -f`, which leaves the data volume a database image declares: about 2 GB per migration replay. On the author's machine 448 such volumes held 840 GB inside Docker Desktop's virtual disk and filled the system drive. Every script now removes containers with `-v`; the audit fixture also removes its container at the end.
+- [`tools/lib/docker-guard.sh`](tools/lib/docker-guard.sh): every script that starts a test container labels it `lurie.test=1`, removes containers an earlier killed run left, refuses to start with less than 20 GB free where Docker keeps its data (`MIN_FREE_GB`), and warns when a run leaves a volume behind. `evals/collect.sh` deletes each kept eval temp directory once copied.
+
 ## [0.5.0] — 2026-12-11
 
 ### Added

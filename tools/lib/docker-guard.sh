@@ -15,7 +15,10 @@
 # inside its virtual disk on the system drive.
 
 DOCKER_TEST_LABEL_KV="lurie.test=1"
-DOCKER_TEST_LABEL="--label $DOCKER_TEST_LABEL_KV"
+# The owner label names the script that started the container, so a later run
+# can tell a container whose script was killed from one still in use.
+DOCKER_GUARD_HOST=$(hostname 2>/dev/null || echo unknown)
+DOCKER_TEST_LABEL="--label $DOCKER_TEST_LABEL_KV --label lurie.owner=$DOCKER_GUARD_HOST:$$"
 MIN_FREE_GB=${MIN_FREE_GB:-20}
 # Test containers still running after this many hours are treated as stuck.
 STALE_HOURS=${STALE_HOURS:-6}
@@ -42,24 +45,32 @@ docker_anon_volumes() {
   docker volume ls -q -f dangling=true 2>/dev/null | grep -cE '^[0-9a-f]{64}$' || true
 }
 
-# Remove test containers (and their volumes) that an earlier run left: any
-# that stopped, and any still running after STALE_HOURS.
+# Remove test containers (and their volumes) that an earlier run left. A
+# container started on this host is removed when the script that started it
+# is gone, running or not; one that script still owns is never touched, so two
+# runs at once do not remove each other's containers. A container from another
+# host (or without an owner label) is removed after STALE_HOURS.
 docker_reap() {
-  local id created now age
-  for id in $(docker ps -aq --filter "label=$DOCKER_TEST_LABEL_KV" \
-                --filter status=exited --filter status=created --filter status=dead); do
-    docker rm -f -v "$id" >/dev/null 2>&1 || true
-  done
+  local id owner host pid created now age
   now=$(date +%s)
-  for id in $(docker ps -q --filter "label=$DOCKER_TEST_LABEL_KV"); do
-    created=$(docker inspect -f '{{.Created}}' "$id" 2>/dev/null) || continue
-    age=$(( (now - $(date -d "$created" +%s 2>/dev/null || echo "$now")) / 3600 ))
-    [ "$age" -ge "$STALE_HOURS" ] && docker rm -f -v "$id" >/dev/null 2>&1 || true
+  for id in $(docker ps -aq --filter "label=$DOCKER_TEST_LABEL_KV"); do
+    owner=$(docker inspect -f '{{index .Config.Labels "lurie.owner"}}' "$id" 2>/dev/null) || continue
+    host=${owner%:*}; pid=${owner##*:}
+    if [ -n "$owner" ] && [ "$host" = "$DOCKER_GUARD_HOST" ] && [ -n "$pid" ]; then
+      kill -0 "$pid" 2>/dev/null && continue
+    else
+      created=$(docker inspect -f '{{.Created}}' "$id" 2>/dev/null) || continue
+      age=$(( (now - $(date -d "$created" +%s 2>/dev/null || echo "$now")) / 3600 ))
+      [ "$age" -ge "$STALE_HOURS" ] || continue
+    fi
+    docker rm -f -v "$id" >/dev/null 2>&1 || true
   done
 }
 
 docker_guard_end() {
   local after
+  # Nothing to compare with when the run stopped before docker_guard_start.
+  [ -n "${DOCKER_GUARD_VOLUMES:-}" ] || return 0
   after=$(docker_anon_volumes)
   if [ "${after:-0}" -gt "${DOCKER_GUARD_VOLUMES:-0}" ]; then
     echo "warning: this run left $((after - DOCKER_GUARD_VOLUMES)) anonymous Docker volume(s); list them with: docker volume ls -f dangling=true" >&2

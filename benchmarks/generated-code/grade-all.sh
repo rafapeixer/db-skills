@@ -18,17 +18,19 @@ samples=$(cd "$1" && pwd); mkdir -p "$2"; out=$(cd "$2" && pwd)
 if [ -d "$samples/mysql-transfer" ]; then
   HEADER=1 bash "$here/mysql-transfer/check.sh" > "$out/mysql-transfer.csv"
   for d in "$samples"/mysql-transfer/*/; do
+    [ -d "$d" ] || continue
     a=$(basename "$d")
     if [ -f "$d/transfer.sql" ]; then
       bash "$here/mysql-transfer/check.sh" "$d/transfer.sql" "mysql-transfer/$a" >> "$out/mysql-transfer.csv"
     else
-      echo "mysql-transfer/$a,no,,,,,,,,,,,no-file,,,no-file" >> "$out/mysql-transfer.csv"
+      echo "mysql-transfer/$a,no,,,,,,,,,,,no-file,,,no-file," >> "$out/mysql-transfer.csv"
     fi
   done
 fi
 
 HEADER=1 bash "$here/repo-migration/check.sh" > "$out/repo-migration.csv"
 for d in "$samples"/repo-*/*/; do
+  [ -d "$d" ] || continue  # no repo-* samples: the glob stays literal
   c=$(basename "$(dirname "$d")"); a=$(basename "$d")
   bash "$here/repo-migration/check.sh" "$d" "$c/$a" >> "$out/repo-migration.csv"
 done

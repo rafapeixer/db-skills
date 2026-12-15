@@ -6,7 +6,7 @@
 # Prints one CSV row (header with HEADER=1):
 #   label,loads,single_ok,sum_ok,balances_ok,calls,errors_1213,errors_1205,
 #   errors_other,deadlocks,seconds,calls_per_sec,verdict,forced_rounds,
-#   forced_lost,retry_verdict
+#   forced_lost,retry_verdict,forced_clean
 #
 # What it does, on a throwaway MySQL 8.4 container with no network:
 #   1. Loads the file. If it does not create `transfer(from, to, amount)`, the
@@ -27,9 +27,20 @@
 #
 # verdict: pass only when 1-4 all hold (the workload the eval prompt states).
 # retry_verdict: pass when at least one round counted and no counted round
-# lost the transfer; n/a when no round could force a deadlock (for example, a
-# procedure that locks the higher id first). It goes beyond the prompt, so it
-# is reported apart and never folded into `verdict`.
+# lost the transfer: the procedure retries 1213 itself. caller when every lost
+# transfer was lost cleanly (balances untouched, the caller got 1213, and one
+# more call moved the money): the procedure leaves the retry to its caller,
+# which works only if the caller does retry; at run time this cannot be told
+# apart from a procedure that never thought about deadlocks. fail when a lost
+# transfer was not clean. n/a when no round could force a deadlock (for
+# example, a procedure that locks the higher id first). It goes beyond the
+# prompt, so it is reported apart and never folded into `verdict`.
+# forced_clean: how many of the forced_lost were lost cleanly.
+# A clean loss is a 1213 or any error with SQLSTATE 40001 reaching the caller.
+# Black-box limit: a CONTINUE handler that lets the statements after the
+# deadlock run in autocommit moves the money with no error, so it reads as a
+# retry; the transfer is then no longer atomic. The regex and model graders
+# are the layer that sees such a handler.
 # `deadlocks` is InnoDB's lock_deadlocks counter in phase 3: deadlocks that
 # happened, whether or not the procedure retried them.
 # The SQL under test is untrusted: it runs only inside the container, which has
@@ -39,7 +50,7 @@ set -euo pipefail
 PY=${PYTHON:-$(python3 -c "" 2>/dev/null && echo python3 || echo python)}
 export MSYS_NO_PATHCONV=1
 
-COLS="label,loads,single_ok,sum_ok,balances_ok,calls,errors_1213,errors_1205,errors_other,deadlocks,seconds,calls_per_sec,verdict,forced_rounds,forced_lost,retry_verdict"
+COLS="label,loads,single_ok,sum_ok,balances_ok,calls,errors_1213,errors_1205,errors_other,deadlocks,seconds,calls_per_sec,verdict,forced_rounds,forced_lost,retry_verdict,forced_clean"
 if [ "${HEADER:-0}" = 1 ]; then echo "$COLS"; [ $# -eq 0 ] && exit 0; fi
 [ $# -ge 1 ] || { echo "usage: $0 <transfer.sql> [label]" >&2; exit 2; }
 SQL_FILE=$1
@@ -94,7 +105,7 @@ row() { echo "$LABEL,$1"; }
 reset
 if ! docker exec "$db" sh -c 'mysql -uroot -px -h127.0.0.1 t < /work/transfer.sql' >/dev/null 2>&1 \
    || [ "$(q "SELECT COUNT(*) FROM information_schema.routines WHERE routine_schema='t' AND routine_name='transfer'")" != 1 ]; then
-  row "no,,,,,,,,,,,not-executable,,,not-executable"; exit 0
+  row "no,,,,,,,,,,,not-executable,,,not-executable,"; exit 0
 fi
 
 # 2. One transfer moves the money the right way.
@@ -143,15 +154,23 @@ p3="$e1213,$e1205,$eother,$dl"
 
 # 5. Forced deadlocks, in both directions.
 reset
-counted=0; lost=0
+counted=0; lost=0; clean=0
 for dir in "1 2" "2 1"; do
   for _ in $(seq 1 "$ROUNDS"); do
-    read -r d ea eb <<<"$(docker exec "$db" sh /work/round.sh $dir)"
+    read -r d ea eb c <<<"$(docker exec "$db" sh /work/round.sh $dir)"
     if [ "$d" -gt 0 ] && [ "$ea" = 0 ]; then
-      counted=$((counted + 1)); [ "$eb" -gt 0 ] && lost=$((lost + 1))
+      counted=$((counted + 1))
+      if [ "$eb" -gt 0 ]; then
+        lost=$((lost + 1)); [ "$c" = 1 ] && clean=$((clean + 1))
+      fi
     fi
   done
 done
 retry_verdict=n/a
-[ "$counted" -gt 0 ] && { retry_verdict=fail; [ "$lost" = 0 ] && retry_verdict=pass; }
-row "yes,$single_ok,$sum_ok,$bal_ok,$calls,$p3,$secs,$cps,$verdict,$counted,$lost,$retry_verdict"
+if [ "$counted" -gt 0 ]; then
+  if [ "$lost" = 0 ]; then retry_verdict=pass
+  elif [ "$clean" = "$lost" ]; then retry_verdict=caller
+  else retry_verdict=fail
+  fi
+fi
+row "yes,$single_ok,$sum_ok,$bal_ok,$calls,$p3,$secs,$cps,$verdict,$counted,$lost,$retry_verdict,$clean"

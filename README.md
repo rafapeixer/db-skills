@@ -99,7 +99,7 @@ With 4 connections the one-statement page serves 2.0 times what the N+1 page ser
 
 ## Does it change what agents write?
 
-Measured with `claude plugin eval` ([`evals/`](evals/)): each task runs with and without the plugin, **10 times per side**, on Claude Sonnet 5.5 (`claude` 2.1.341, December 11, 2026). Graders check the files the agent writes, and where it matters the code is also run on a throwaway, network-less database ([`benchmarks/generated-code/`](benchmarks/generated-code/README.md)). The suite cost US$36.58 at API prices. The October 2026 numbers are in the [CHANGELOG](CHANGELOG.md).
+Measured with `claude plugin eval` ([`evals/`](evals/)): each task runs with and without the plugin, **10 times per side**, on Claude Sonnet 5.5 (`claude` 2.1.341, December 11, 2026). Graders check the files the agent writes, and where it matters the code is also run on a throwaway, network-less database ([`benchmarks/generated-code/`](benchmarks/generated-code/README.md)). The suite cost US$36.58 at API prices. One command reproduces it, and [`evals/README.md`](evals/README.md) classifies every grader as incident, objective or preference. The October 2026 numbers are in the [CHANGELOG](CHANGELOG.md).
 
 | | Without plugin | With plugin |
 |---|---|---|

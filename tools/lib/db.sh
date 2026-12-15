@@ -10,6 +10,7 @@
 # only ever runs inside it.
 set -euo pipefail
 export MSYS_NO_PATHCONV=1
+. "$(dirname "${BASH_SOURCE[0]}")/docker-guard.sh"
 
 IMAGE_POSTGRES=${IMAGE_POSTGRES:-postgres:17}
 IMAGE_MYSQL=${IMAGE_MYSQL:-mysql:8.4}
@@ -22,21 +23,25 @@ DB_WORK=$(mktemp -d)
 # Docker and Python on Windows need a Windows path; elsewhere a no-op.
 win() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else echo "$1"; fi; }
 
-db_cleanup() { docker rm -f "$DB_NAME" >/dev/null 2>&1 || true; rm -rf "$DB_WORK"; }
+db_cleanup() {
+  docker rm -f -v "$DB_NAME" >/dev/null 2>&1 || true; rm -rf "$DB_WORK"
+  [ -z "$DB_ENGINE" ] || docker_guard_end
+}
 trap db_cleanup EXIT
 
 db_start() {
+  docker_guard_start
   DB_ENGINE=$1
   case "$DB_ENGINE" in
     postgres)
-      docker run -d --name "$DB_NAME" --network none --cpuset-cpus "$CPUSET" --memory 2g \
+      docker run -d $DOCKER_TEST_LABEL --name "$DB_NAME" --network none --cpuset-cpus "$CPUSET" --memory 2g \
         -e POSTGRES_PASSWORD=x -e POSTGRES_DB=t "$IMAGE_POSTGRES" >/dev/null
       for _ in $(seq 1 60); do
         docker exec "$DB_NAME" psql -U postgres -d t -h 127.0.0.1 -c 'SELECT 1' >/dev/null 2>&1 && break
         sleep 1
       done ;;
     mysql)
-      docker run -d --name "$DB_NAME" --network none --cpuset-cpus "$CPUSET" --memory 2g \
+      docker run -d $DOCKER_TEST_LABEL --name "$DB_NAME" --network none --cpuset-cpus "$CPUSET" --memory 2g \
         -e MYSQL_ROOT_PASSWORD=x -e MYSQL_DATABASE=t "$IMAGE_MYSQL" >/dev/null
       for _ in $(seq 1 90); do
         docker exec "$DB_NAME" mysql -uroot -px -h127.0.0.1 -e 'SELECT 1' >/dev/null 2>&1 && break

@@ -40,19 +40,21 @@ fi
 warmup=${WARMUP:-5}
 
 cleanup() {
-  docker rm -f "$db" "$client" >/dev/null 2>&1 || true
+  docker rm -f -v "$db" "$client" >/dev/null 2>&1 || true
   docker network rm "$net" >/dev/null 2>&1 || true
   rm -f lockwaits.tmp
 }
+. ../../../tools/lib/docker-guard.sh
+docker_guard_start
 cleanup
-trap cleanup EXIT
+trap 'cleanup; docker_guard_end' EXIT
 docker network create "$net" >/dev/null
 
 # RDS sets innodb_buffer_pool_size to {DBInstanceClassMemory*3/4}, and
 # DBInstanceClassMemory is below the class's 1 GiB; 512M leaves the container
 # room for connections and performance_schema. TLS is off, as in the
 # PostgreSQL run, so both measure the same protocol work.
-docker run -d --name "$db" --network "$net" "${db_cpu[@]}" --memory 1g \
+docker run -d $DOCKER_TEST_LABEL --name "$db" --network "$net" "${db_cpu[@]}" --memory 1g \
   -e MYSQL_ROOT_PASSWORD=x -e MYSQL_DATABASE=shop -e MYSQL_USER=bench -e MYSQL_PASSWORD=x \
   mysql:8.4 --innodb-buffer-pool-size=512M --max-connections=100 --tls-version= >/dev/null
 sql() { docker exec "$db" mysql -uroot -px -h127.0.0.1 --get-server-public-key "$@" 2>/dev/null; }
@@ -66,7 +68,7 @@ docker exec -i "$db" mysql -uroot -px shop <setup.sql 2>/dev/null >/dev/null
 docker exec "$db" mysql -ubench -px -h127.0.0.1 --get-server-public-key -e 'SELECT 1' >/dev/null 2>&1
 
 # Client: sysbench with iproute2, latency added on its network interface.
-docker run -d --name "$client" --network "$net" ${client_cpu[@]+"${client_cpu[@]}"} --cap-add NET_ADMIN \
+docker run -d $DOCKER_TEST_LABEL --name "$client" --network "$net" ${client_cpu[@]+"${client_cpu[@]}"} --cap-add NET_ADMIN \
   --entrypoint sleep ubuntu:24.04 infinity >/dev/null
 # apt mirrors fail now and then; retry before giving up.
 for attempt in 1 2 3; do

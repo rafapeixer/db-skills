@@ -20,6 +20,10 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - name: Run examples against real databases
+        # Hosted runners have less free disk than a workstation; each example
+        # database is small and removed with its volume.
+        env:
+          MIN_FREE_GB: 5
         run: |
           if [ "${{ matrix.engine }}" = pg ]; then export MYSQL_VERSIONS=""; else export PG_VERSIONS=""; fi
           bash scripts/test-examples.sh

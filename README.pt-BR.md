@@ -99,7 +99,7 @@ Com 4 conexões, a página em um comando atende 2,0 vezes o que a página com N+
 
 ## Muda o que os agentes escrevem?
 
-Medido com `claude plugin eval` ([`evals/`](evals/)): cada tarefa roda com e sem o plugin, **10 vezes por lado**, no Claude Sonnet 5.5 (`claude` 2.1.341, 11 de dezembro de 2026). Os graders conferem os arquivos que o agente escreve e, onde faz diferença, o código também roda num banco descartável e sem rede ([`benchmarks/generated-code/`](benchmarks/generated-code/README.md)). A suíte custou US$ 36,58 a preço de API. Os números de outubro de 2026 estão no [CHANGELOG](CHANGELOG.pt-BR.md).
+Medido com `claude plugin eval` ([`evals/`](evals/)): cada tarefa roda com e sem o plugin, **10 vezes por lado**, no Claude Sonnet 5.5 (`claude` 2.1.341, 11 de dezembro de 2026). Os graders conferem os arquivos que o agente escreve e, onde faz diferença, o código também roda num banco descartável e sem rede ([`benchmarks/generated-code/`](benchmarks/generated-code/README.md)). A suíte custou US$ 36,58 a preço de API. Um comando reproduz tudo, e o [`evals/README.md`](evals/README.md) classifica cada grader como incidente, objetivo ou preferência. Os números de outubro de 2026 estão no [CHANGELOG](CHANGELOG.pt-BR.md).
 
 | | Sem plugin | Com plugin |
 |---|---|---|

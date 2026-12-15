@@ -17,6 +17,8 @@
 # production sizes of 200,000,000 rows (the tasks say nothing about size;
 # this is the size the projection assumes).
 set -euo pipefail
+# python3 on Linux and macOS, python where python3 is missing or a stub (Windows)
+PY=${PYTHON:-$(python3 -c "" 2>/dev/null && echo python3 || echo python)}
 export MSYS_NO_PATHCONV=1
 here=$(cd "$(dirname "$0")" && pwd)
 replay="$here/../../../tools/migration-replay/replay.sh"
@@ -35,7 +37,7 @@ for f in 00001_init.sql 00002_order_status.sql; do
 done
 
 # Up sections of the applied migrations make the starting schema.
-up() { python -I -c '
+up() { "$PY" -I -c '
 import re, sys
 t = open(sys.argv[1], encoding="utf-8").read()
 t = re.split(r"^--\s*\+goose\s+Down\b.*$", t, flags=re.M | re.I)[0]

@@ -10,6 +10,11 @@
 # outcome, so a bad example that stops showing its mistake also fails.
 set -uo pipefail
 cd "$(dirname "$0")/.."
+. tools/lib/docker-guard.sh
+docker_guard_start
+# Containers this run started; the trap removes any a failure or Ctrl-C left.
+started=()
+trap 'for c in ${started[@]+"${started[@]}"}; do docker rm -f -v "$c" >/dev/null 2>&1; done; docker_guard_end' EXIT
 
 # Oldest supported major that RDS offers, and the newest major.
 PG_VERSIONS=${PG_VERSIONS-"15 18"}
@@ -49,9 +54,10 @@ wait_for() { # name, command...
 if [ ${#pg_examples[@]} -gt 0 ]; then
   for v in $PG_VERSIONS; do
     c=dbskills-pg-$v-$run_id
-    docker rm -f "$c" >/dev/null 2>&1
-    docker run -d --name "$c" -e POSTGRES_PASSWORD=dbskills "postgres:$v" -c shared_preload_libraries=pg_stat_statements >/dev/null
-    wait_for "$c" docker exec "$c" psql -U postgres -h 127.0.0.1 -c 'select 1' || { errors=$((errors + 1)); continue; }
+    docker rm -f -v "$c" >/dev/null 2>&1
+    docker run -d $DOCKER_TEST_LABEL --name "$c" -e POSTGRES_PASSWORD=dbskills "postgres:$v" -c shared_preload_libraries=pg_stat_statements >/dev/null
+    started+=("$c")
+    wait_for "$c" docker exec "$c" psql -U postgres -h 127.0.0.1 -c 'select 1' || { errors=$((errors + 1)); docker rm -f -v "$c" >/dev/null 2>&1; continue; }
     for f in "${pg_examples[@]}"; do
       db=ex_$RANDOM$RANDOM
       docker exec "$c" createdb -U postgres "$db"
@@ -63,16 +69,17 @@ if [ ${#pg_examples[@]} -gt 0 ]; then
       fi
       docker exec "$c" dropdb -U postgres "$db" >/dev/null 2>&1
     done
-    docker rm -f "$c" >/dev/null
+    docker rm -f -v "$c" >/dev/null
   done
 fi
 
 if [ ${#mysql_examples[@]} -gt 0 ]; then
   for v in $MYSQL_VERSIONS; do
     c=dbskills-mysql-$v-$run_id
-    docker rm -f "$c" >/dev/null 2>&1
-    docker run -d --name "$c" -e MYSQL_ROOT_PASSWORD=dbskills "mysql:$v" >/dev/null
-    wait_for "$c" docker exec "$c" mysql -uroot -pdbskills -h 127.0.0.1 -e 'select 1' || { errors=$((errors + 1)); continue; }
+    docker rm -f -v "$c" >/dev/null 2>&1
+    docker run -d $DOCKER_TEST_LABEL --name "$c" -e MYSQL_ROOT_PASSWORD=dbskills "mysql:$v" >/dev/null
+    started+=("$c")
+    wait_for "$c" docker exec "$c" mysql -uroot -pdbskills -h 127.0.0.1 -e 'select 1' || { errors=$((errors + 1)); docker rm -f -v "$c" >/dev/null 2>&1; continue; }
     for f in "${mysql_examples[@]}"; do
       db=ex_$RANDOM$RANDOM
       docker exec "$c" mysql -uroot -pdbskills -e "CREATE DATABASE $db" 2>/dev/null
@@ -84,7 +91,7 @@ if [ ${#mysql_examples[@]} -gt 0 ]; then
       fi
       docker exec "$c" mysql -uroot -pdbskills -e "DROP DATABASE $db" >/dev/null 2>&1
     done
-    docker rm -f "$c" >/dev/null
+    docker rm -f -v "$c" >/dev/null
   done
 fi
 

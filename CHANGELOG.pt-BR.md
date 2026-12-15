@@ -12,6 +12,16 @@ Todas as mudanças relevantes do projeto ficam registradas aqui. O formato segue
 
 ## [Unreleased]
 
+### Added
+- [`evals/run.sh`](evals/run.sh): um comando reproduz o eval (a suíte com e sem o plugin, a cópia do que o agente escreveu, todas as verificações por execução). O [`evals/README.md`](evals/README.md) classifica cada grader como `incident`, `objective` ou `preference`; dois graders que reprovam respostas certas (`pg-hot-counter/sharded`, `pg-singleton-pgbouncer/xact-lock`) são `preference`.
+
+### Fixed
+- Checagem por execução do `mysql-transfer`: o `retry_verdict` ganhou o valor `caller`, para a procedure que perde a transferência num deadlock forçado de forma limpa (saldos intactos, 1213 ou SQLSTATE 40001 para quem chamou, a segunda chamada funciona). Antes isso contava como `fail`, e uma procedure que engolia o deadlock e devolvia sucesso sem mover o dinheiro contava como `pass`; agora ela recebe `fail`. Coluna nova `forced_clean`.
+- `tools/lib/docker-guard.sh`: os containers de teste levam o dono (`lurie.owner=<host>:<pid>`), então a execução seguinte remove na hora os containers de uma execução interrompida, mesmo ainda rodando, e duas execuções simultâneas nunca removem os containers uma da outra. O `test-examples.sh` remove o banco que não ficou pronto. O CI usa `MIN_FREE_GB=5`.
+- O `grade-all.sh` não falha mais, nem grava uma linha falsa, quando uma tarefa não tem amostras.
+- Os containers de teste eram removidos com `docker rm -f`, que deixa para trás o volume de dados que a imagem do banco declara: cerca de 2 GB por replay de migration. Na máquina do autor, 448 volumes assim ocupavam 840 GB dentro do disco virtual do Docker Desktop e lotaram o disco do sistema. Todo script agora remove containers com `-v`; a fixture da auditoria também remove o container no final.
+- [`tools/lib/docker-guard.sh`](tools/lib/docker-guard.sh): todo script que sobe um container de teste o marca com `lurie.test=1`, remove containers que uma execução interrompida deixou, se recusa a começar com menos de 20 GB livres onde o Docker guarda os dados (`MIN_FREE_GB`) e avisa quando uma execução deixa um volume para trás. O `evals/collect.sh` apaga cada pasta temporária do eval assim que a copia.
+
 ## [0.5.0] — 2026-12-11
 
 ### Added
